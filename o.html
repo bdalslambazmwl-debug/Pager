@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>حالة طلبك</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;800&display=swap" rel="stylesheet">
+<script src="config.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;font-family:Tajawal,"Segoe UI",Tahoma,sans-serif;color:#12201c;background:#f2f4f0;transition:background .4s;padding:24px}
+body.preparing{background:#f0b429}
+body.ready{background:#19b36b;color:#fff}
+body.collected,body.gone{background:#d5dbd6}
+#n{font-size:min(42vw,220px);font-weight:800;line-height:1}
+#s{font-size:26px;font-weight:700}
+button{font:inherit;font-weight:700;border:0;border-radius:10px;padding:14px 22px;background:#12201c;color:#fff;margin-top:16px}
+</style>
+</head>
+<body>
+<div>رقم طلبك</div>
+<div id="n">-</div>
+<div id="s">جاري التحميل</div>
+<button id="snd">فعّل التنبيه الصوتي</button>
+<script>
+const U=CFG.url,K=CFG.key,$=i=>document.getElementById(i);
+const t=new URLSearchParams(location.search).get('t');
+let ac=null,last='',cnt=0,at=0;
+function ctx(){if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();ac.resume();return ac}
+function alertMe(){
+  try{
+    const c=ctx();
+    [880,1100,880,1100,880].forEach((f,i)=>{const o=c.createOscillator(),g=c.createGain();o.frequency.value=f;o.connect(g);g.connect(c.destination);g.gain.value=.5;o.start(c.currentTime+i*.3);o.stop(c.currentTime+i*.3+.2)});
+    navigator.vibrate&&navigator.vibrate([300,150,300,150,300]);
+  }catch(e){}
+}
+$('snd').onclick=()=>{ctx();alertMe();$('snd').textContent='التنبيه الصوتي مفعّل'};
+['pointerdown','touchstart'].forEach(e=>addEventListener(e,()=>{try{ctx()}catch(x){}},{passive:true}));
+function render(o){
+  if(!o){document.body.className='gone';$('n').textContent='-';$('s').textContent='لم نجد هذا الطلب. تأكد من الرمز.';return}
+  document.body.className=o.status;$('n').textContent=o.number;
+  const m={preparing:'جاري تحضير طلبك',ready:'طلبك جاهز، تفضّل بالاستلام',collected:'تم استلام الطلب، شكراً لك',cancelled:'تم إلغاء الطلب'};
+  $('s').textContent=m[o.status]||'';
+  if(o.status==='ready'){
+    if(last!=='ready'){alertMe();at=Date.now();cnt=0}
+    else if(cnt<3&&Date.now()-at>120000){alertMe();at=Date.now();cnt++}
+  }
+  last=o.status;
+}
+async function poll(){
+  try{
+    const r=await fetch(U+'/rest/v1/rpc/order_status_by_token',{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify({t})});
+    const d=await r.json();render(Array.isArray(d)?d[0]:null);
+  }catch(e){}
+}
+poll();setInterval(poll,3000);
+</script>
+</body>
+</html>
