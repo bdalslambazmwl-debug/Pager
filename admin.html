@@ -1,61 +1,250 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pager | لوحة الإدارة</title>
-<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
-<style>
-:root{--bg:#f4f6f5;--ink:#14231e;--muted:#718078;--line:#e1e8e3;--green:#147d52;--white:#fff}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Tajawal,Arial,sans-serif}
-header{background:var(--ink);color:white;padding:18px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px}
-.brand{font-size:23px;font-weight:800}.brand span{color:#e4bd62}header small{color:#c4d0c9}
-main{max-width:1100px;margin:auto;padding:22px}h1{font-size:25px;margin:4px 0}.sub{color:var(--muted);margin:4px 0 20px}
-.notice{background:#fff8e8;border:1px solid #f0dfb5;color:#6e531b;border-radius:12px;padding:12px 14px;margin-bottom:18px;font-size:14px}
-.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px}
-.card,.panel{background:var(--white);border:1px solid var(--line);border-radius:15px;padding:16px}
-.metric{font-size:29px;font-weight:800;margin-top:8px}.muted{color:var(--muted);font-size:14px}
-.layout{display:grid;grid-template-columns:1.2fr .8fr;gap:14px}.panel h2{font-size:18px;margin:0 0 14px}
-.actions{display:flex;gap:8px;flex-wrap:wrap}
-button{font:inherit;border:0;border-radius:10px;padding:11px 15px;background:var(--green);color:white;font-weight:700;cursor:pointer}
-button.secondary{background:#edf3ef;color:var(--ink);border:1px solid var(--line)}
-input{font:inherit;width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;margin:6px 0 10px;background:white}
-label{font-size:14px;font-weight:700}.list{display:grid;gap:9px}
-.item{border:1px solid var(--line);border-radius:11px;padding:12px;display:flex;justify-content:space-between;align-items:center;gap:10px}
-.pill{font-size:12px;color:var(--green);background:#e8f5ed;padding:5px 9px;border-radius:30px;white-space:nowrap}
-footer{text-align:center;color:var(--muted);font-size:12px;padding:22px}#msg{min-height:20px;color:var(--green);font-size:14px;margin-top:8px}
-@media(max-width:700px){main{padding:15px}.cards{grid-template-columns:1fr 1fr}.layout{grid-template-columns:1fr}.metric{font-size:25px}}
-@media(max-width:390px){.cards{grid-template-columns:1fr}}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>إدارة منصة Pager</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./config.js"></script>
+  <style>
+    body{font-family:Arial,sans-serif;background:#f4f6f8;margin:0;color:#222}
+    header{background:#17212b;color:white;padding:20px}
+    main{max-width:900px;margin:20px auto;padding:15px}
+    section,.panel{background:white;padding:18px;margin:14px 0;border-radius:12px}
+    input,select,button{box-sizing:border-box;width:100%;padding:12px;margin:7px 0;border:1px solid #ddd;border-radius:8px;font-size:16px}
+    button{background:#17212b;color:white;border:0;cursor:pointer}
+    .secondary{background:#687684}
+    .hidden{display:none}
+    .item{padding:12px;border-bottom:1px solid #eee;overflow-wrap:anywhere}
+    .stats{display:flex;gap:10px;flex-wrap:wrap}
+    .stat{background:#eef2f5;padding:15px;border-radius:8px;flex:1;min-width:100px}
+    #message{padding:10px;color:#9b2525}
+  </style>
 </head>
 <body>
-<header><div class="brand">Pager<span>.</span></div><small>لوحة مدير المنصة · نسخة تجريبية</small></header>
+<header>
+  <h2>Pager | إدارة المنصة</h2>
+  <p>إدارة المطاعم والفروع والاشتراكات</p>
+</header>
+
 <main>
-<h1>مرحباً بك في إدارة Pager</h1>
-<p class="sub">إدارة المطاعم والفروع والاشتراكات من مكان واحد.</p>
-<div class="notice">هذه واجهة أولية للعرض فقط. لم يتم ربطها بقاعدة البيانات أو تفعيل صلاحيات الإدارة بعد.</div>
-<section class="cards">
-<div class="card"><div class="muted">إجمالي المطاعم</div><div class="metric">—</div><div class="muted">سيظهر بعد الربط الآمن</div></div>
-<div class="card"><div class="muted">الفروع</div><div class="metric">—</div><div class="muted">سيظهر بعد الربط الآمن</div></div>
-<div class="card"><div class="muted">الاشتراكات النشطة</div><div class="metric">—</div><div class="muted">سيظهر بعد إعداد الاشتراكات</div></div>
-</section>
-<div class="layout">
-<section class="panel"><h2>المطاعم</h2><div class="list">
-<div class="item"><div><strong>إضافة مطعم جديد</strong><div class="muted">إنشاء مساحة مستقلة للمطعم</div></div><span class="pill">قريباً</span></div>
-<div class="item"><div><strong>إدارة الفروع</strong><div class="muted">إضافة الفروع وربطها بالمطاعم</div></div><span class="pill">قريباً</span></div>
-<div class="item"><div><strong>إدارة أصحاب المطاعم</strong><div class="muted">ربط حساب المالك بمطعمه</div></div><span class="pill">قريباً</span></div>
-</div></section>
-<section class="panel"><h2>إجراءات سريعة (تجريبية)</h2>
-<label for="restaurant">اسم المطعم</label><input id="restaurant" placeholder="مثال: مطعم وادي عينات">
-<label for="owner">البريد الإلكتروني للمالك</label><input id="owner" type="email" placeholder="name@example.com">
-<div class="actions"><button id="preview">معاينة البيانات</button><button class="secondary" id="clear">مسح</button></div><div id="msg" aria-live="polite"></div>
-</section>
-</div></main>
-<footer>Pager · منصة إدارة طلبات المطاعم</footer>
+  <section id="login">
+    <h3>دخول مدير المنصة</h3>
+    <input id="email" type="email" placeholder="البريد الإلكتروني">
+    <input id="password" type="password" placeholder="كلمة المرور">
+    <button id="loginBtn">تسجيل الدخول</button>
+    <div id="loginMessage"></div>
+  </section>
+
+  <div id="dashboard" class="hidden">
+    <section>
+      <button id="logoutBtn" class="secondary">تسجيل الخروج</button>
+      <h3>لوحة التحكم</h3>
+      <div class="stats">
+        <div class="stat">المطاعم <h2 id="restaurantCount">—</h2></div>
+        <div class="stat">الفروع <h2 id="branchCount">—</h2></div>
+        <div class="stat">الاشتراكات <h2 id="subscriptionCount">—</h2></div>
+      </div>
+      <button id="refreshBtn">تحديث البيانات</button>
+      <div id="message"></div>
+    </section>
+
+    <section>
+      <h3>إضافة مطعم</h3>
+      <input id="restaurantName" placeholder="اسم المطعم">
+      <input id="restaurantSlug" placeholder="رابط المطعم المختصر بالإنجليزية">
+      <button id="addRestaurantBtn">إضافة المطعم</button>
+    </section>
+
+    <section>
+      <h3>إضافة فرع</h3>
+      <select id="branchRestaurant"></select>
+      <input id="branchName" placeholder="اسم الفرع">
+      <button id="addBranchBtn">إضافة الفرع</button>
+    </section>
+
+    <section>
+      <h3>إضافة اشتراك</h3>
+      <select id="subscriptionRestaurant"></select>
+      <input id="planName" value="شهري" placeholder="نوع الاشتراك">
+      <input id="amount" type="number" min="0" step="0.01" placeholder="المبلغ">
+      <select id="subscriptionStatus">
+        <option value="active">نشط</option>
+        <option value="trial">تجريبي</option>
+        <option value="expired">منتهي</option>
+        <option value="cancelled">ملغي</option>
+      </select>
+      <button id="addSubscriptionBtn">إضافة الاشتراك</button>
+    </section>
+
+    <section>
+      <h3>المطاعم المسجلة</h3>
+      <div id="restaurantsList"></div>
+    </section>
+  </div>
+</main>
+
 <script>
-const name=document.getElementById('restaurant'),owner=document.getElementById('owner'),msg=document.getElementById('msg');
-document.getElementById('preview').onclick=()=>{if(!name.value.trim()||!owner.value.trim()){msg.textContent='أدخل اسم المطعم والبريد للمعاينة فقط.';return}msg.textContent='تم تجهيز معاينة محلية لـ '+name.value.trim()+' — لم يتم حفظ أي بيانات.'};
-document.getElementById('clear').onclick=()=>{name.value='';owner.value='';msg.textContent=''};
+(() => {
+  const $ = id => document.getElementById(id);
+  const showMessage = (message, error = false) => {
+    $("message").textContent = message;
+    $("message").style.color = error ? "#b42318" : "#167044";
+  };
+
+  if (!window.CFG || !window.CFG.url || !window.CFG.key) {
+    $("loginMessage").textContent = "تعذر تحميل config.js أو إعدادات الاتصال.";
+    return;
+  }
+
+  const client = window.supabase.createClient(
+    window.CFG.url,
+    window.CFG.key
+  );
+
+  let restaurants = [];
+
+  async function verifyAdmin() {
+    const { data: { session } } = await client.auth.getSession();
+
+    if (!session) {
+      $("login").classList.remove("hidden");
+      $("dashboard").classList.add("hidden");
+      return;
+    }
+
+    const { data, error } = await client.rpc("is_platform_admin");
+
+    if (error || data !== true) {
+      await client.auth.signOut();
+      $("loginMessage").textContent =
+        "هذا الحساب ليس لديه صلاحية مدير المنصة.";
+      return;
+    }
+
+    $("login").classList.add("hidden");
+    $("dashboard").classList.remove("hidden");
+    await loadData();
+  }
+
+  async function loadData() {
+    showMessage("جاري تحميل البيانات...");
+
+    const [r, b, s] = await Promise.all([
+      client.from("restaurants").select("id,name,slug,created_at").order("created_at", {ascending:false}),
+      client.from("branches").select("id,restaurant_id,name"),
+      client.from("subscriptions").select("id,restaurant_id,plan_name,amount,status")
+    ]);
+
+    if (r.error || b.error || s.error) {
+      showMessage("تعذر تحميل البيانات: " +
+        (r.error?.message || b.error?.message || s.error?.message), true);
+      return;
+    }
+
+    restaurants = r.data || [];
+    $("restaurantCount").textContent = restaurants.length;
+    $("branchCount").textContent = (b.data || []).length;
+    $("subscriptionCount").textContent = (s.data || []).length;
+
+    ["branchRestaurant", "subscriptionRestaurant"].forEach(id => {
+      const select = $(id);
+      select.replaceChildren();
+      restaurants.forEach(item => {
+        const option = document.createElement("option");
+        option.value = item.id;
+        option.textContent = item.name;
+        select.appendChild(option);
+      });
+    });
+
+    const list = $("restaurantsList");
+    list.replaceChildren();
+
+    restaurants.forEach(item => {
+      const div = document.createElement("div");
+      div.className = "item";
+      div.textContent = item.name + " — " + item.slug;
+      list.appendChild(div);
+    });
+
+    showMessage("تم تحميل البيانات بنجاح.");
+  }
+
+  $("loginBtn").onclick = async () => {
+    $("loginMessage").textContent = "جاري تسجيل الدخول...";
+    const { error } = await client.auth.signInWithPassword({
+      email: $("email").value.trim(),
+      password: $("password").value
+    });
+
+    if (error) {
+      $("loginMessage").textContent = error.message;
+      return;
+    }
+    await verifyAdmin();
+  };
+
+  $("logoutBtn").onclick = async () => {
+    await client.auth.signOut();
+    location.reload();
+  };
+
+  $("refreshBtn").onclick = loadData;
+
+  $("addRestaurantBtn").onclick = async () => {
+    const name = $("restaurantName").value.trim();
+    const slug = $("restaurantSlug").value.trim().toLowerCase();
+
+    if (!name || !/^[a-z0-9-]+$/.test(slug)) {
+      showMessage("أدخل اسم المطعم ورابطًا مختصرًا بالإنجليزية.", true);
+      return;
+    }
+
+    const { error } = await client.from("restaurants").insert({name, slug});
+    if (error) return showMessage(error.message, true);
+
+    $("restaurantName").value = "";
+    $("restaurantSlug").value = "";
+    await loadData();
+  };
+
+  $("addBranchBtn").onclick = async () => {
+    const restaurant_id = $("branchRestaurant").value;
+    const name = $("branchName").value.trim();
+
+    if (!restaurant_id || !name)
+      return showMessage("اختر مطعمًا واكتب اسم الفرع.", true);
+
+    const { error } = await client.from("branches").insert({
+      restaurant_id, name
+    });
+
+    if (error) return showMessage(error.message, true);
+    $("branchName").value = "";
+    await loadData();
+  };
+
+  $("addSubscriptionBtn").onclick = async () => {
+    const restaurant_id = $("subscriptionRestaurant").value;
+    const plan_name = $("planName").value.trim();
+    const amount = Number($("amount").value);
+    const status = $("subscriptionStatus").value;
+
+    if (!restaurant_id || !plan_name || !Number.isFinite(amount) || amount < 0)
+      return showMessage("تحقق من بيانات الاشتراك.", true);
+
+    const { error } = await client.from("subscriptions").insert({
+      restaurant_id, plan_name, amount, status
+    });
+
+    if (error) return showMessage(error.message, true);
+    $("amount").value = "";
+    await loadData();
+  };
+
+  verifyAdmin();
+})();
 </script>
 </body>
 </html>
