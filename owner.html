@@ -4,27 +4,32 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>تفعيل حساب مالك المطعم - Pager</title>
+<title>لوحة مالك المطعم - Pager</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:#f3f4f6;font-family:Arial,sans-serif}
-.card{width:100%;max-width:420px;background:white;padding:28px;border-radius:16px;box-shadow:0 8px 30px #0001}
+body{margin:0;min-height:100vh;padding:20px;background:#f3f4f6;font-family:Arial,sans-serif}
+.card{width:100%;max-width:520px;margin:40px auto;background:white;padding:24px;border-radius:16px;box-shadow:0 8px 30px #0001}
 h2{text-align:center;color:#222}
-p{text-align:center;line-height:1.8;color:#666}
+p{line-height:1.8;color:#666}
 input,button{width:100%;padding:14px;margin-top:12px;border-radius:9px;font-size:16px}
 input{border:1px solid #ddd}
 button{border:0;background:#222;color:white;cursor:pointer}
 button:disabled{opacity:.6}
+[hidden]{display:none!important}
+.restaurant{padding:14px;margin-top:12px;background:#f7f7f7;border-radius:10px}
 </style>
 </head>
 <body>
 <main class="card">
-<h2>تفعيل حساب مالك المطعم</h2>
+<h2>لوحة مالك المطعم</h2>
 <p id="description">جارٍ التحقق من حسابك...</p>
+<p id="message"></p>
 
-<button id="sendRecoveryButton" type="button" hidden>
-إرسال رابط تعيين كلمة المرور إلى بريدي
-</button>
+<form id="loginForm" hidden>
+<input id="email" type="email" placeholder="البريد الإلكتروني" required>
+<input id="loginPassword" type="password" placeholder="كلمة المرور" required>
+<button id="loginButton" type="submit">دخول</button>
+</form>
 
 <form id="passwordForm" hidden>
 <input id="password" type="password" placeholder="كلمة المرور الجديدة" minlength="8" required>
@@ -32,155 +37,232 @@ button:disabled{opacity:.6}
 <button id="saveButton" type="submit">حفظ كلمة المرور</button>
 </form>
 
-<p id="message"></p>
+<button id="sendRecoveryButton" type="button" hidden>إرسال رابط تعيين كلمة المرور</button>
+
+<section id="dashboard" hidden>
+<h3>مطاعمي</h3>
+<div id="restaurants"></div>
+<button id="logoutButton" type="button">تسجيل الخروج</button>
+</section>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
+(() => {
+"use strict";
+
 const SUPABASE_URL = "https://vssbdzwvztgvwlxbsjym.supabase.co";
 const SUPABASE_KEY = "sb_publishable_4FxSwFKY44yRKerqxacjpQ_VwoOXLWD";
 const OWNER_REDIRECT = "https://pager-order-git-admin-dashboard-development-pager5.vercel.app/owner.html";
 
-const description = document.getElementById("description");
-const form = document.getElementById("passwordForm");
-const message = document.getElementById("message");
-const saveButton = document.getElementById("saveButton");
-const sendRecoveryButton = document.getElementById("sendRecoveryButton");
-
+const $ = id => document.getElementById(id);
 let client;
 let accountEmail = "";
 
-function showError(text) {
-  message.style.color = "#b42318";
-  message.textContent = text;
+function message(text, success=false) {
+  $("message").style.color = success ? "#16803c" : "#b42318";
+  $("message").textContent = text;
 }
 
-function showSuccess(text) {
-  message.style.color = "#16803c";
-  message.textContent = text;
+function showLogin() {
+  $("loginForm").hidden = false;
+  $("passwordForm").hidden = true;
+  $("sendRecoveryButton").hidden = true;
+  $("dashboard").hidden = true;
+  $("description").textContent = "سجل الدخول إلى حساب مالك المطعم.";
 }
 
-function showRecoveryForm() {
-  sendRecoveryButton.hidden = true;
-  form.hidden = false;
-  description.textContent = "أنشئ كلمة مرور جديدة لحسابك.";
-  showSuccess("تم التحقق من رابط تعيين كلمة المرور.");
+function showRecovery() {
+  $("loginForm").hidden = true;
+  $("passwordForm").hidden = false;
+  $("sendRecoveryButton").hidden = true;
+  $("dashboard").hidden = true;
+  $("description").textContent = "أنشئ كلمة مرور جديدة لحسابك.";
+  message("تم التحقق من رابط تعيين كلمة المرور.", true);
+}
+
+async function loadDashboard() {
+  $("loginForm").hidden = true;
+  $("passwordForm").hidden = true;
+  $("sendRecoveryButton").hidden = true;
+  $("dashboard").hidden = false;
+  $("description").textContent = "جارٍ تحميل مطاعمك...";
+
+  const {data: idsData, error: idsError} =
+    await client.rpc("my_restaurants");
+
+  if (idsError) {
+    message("تعذر تحميل المطاعم: " + idsError.message);
+    $("description").textContent = "تعذر تحميل لوحة المالك.";
+    return;
+  }
+
+  const ids = (idsData || [])
+    .map(item => typeof item === "string" ? item : item.restaurant_id)
+    .filter(Boolean);
+
+  if (!ids.length) {
+    $("restaurants").textContent = "لا يوجد مطعم مرتبط بهذا الحساب.";
+    $("description").textContent = "تم تسجيل الدخول.";
+    return;
+  }
+
+  const {data, error} = await client
+    .from("restaurants")
+    .select("id,name,slug")
+    .in("id", ids);
+
+  if (error) {
+    message("تعذر قراءة بيانات المطاعم: " + error.message);
+    return;
+  }
+
+  $("restaurants").replaceChildren();
+
+  (data || []).forEach(restaurant => {
+    const item = document.createElement("div");
+    item.className = "restaurant";
+
+    const name = document.createElement("strong");
+    name.textContent = restaurant.name || "مطعم";
+    item.appendChild(name);
+
+    const slug = document.createElement("p");
+    slug.textContent = "الرابط المختصر: " + (restaurant.slug || "غير محدد");
+    item.appendChild(slug);
+
+    $("restaurants").appendChild(item);
+  });
+
+  $("description").textContent = "تم تسجيل الدخول بنجاح.";
+  message("تم تحميل بيانات المطاعم.", true);
 }
 
 async function initialize() {
   if (!window.supabase) {
-    showError("تعذر تحميل مكتبة الاتصال.");
+    $("description").textContent = "تعذر تشغيل الصفحة.";
+    message("لم يتم تحميل مكتبة Supabase. تحقق من الاتصال بالإنترنت ثم أعد فتح الصفحة.");
     return;
   }
 
-  client = window.supabase.createClient(
-    SUPABASE_URL,
-    SUPABASE_KEY,
-    {
-      auth: {
-        detectSessionInUrl: true,
-        persistSession: true,
-        autoRefreshToken: true
-      }
-    }
-  );
+  client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
   client.auth.onAuthStateChange((event, session) => {
     if (event === "PASSWORD_RECOVERY" && session) {
-      showRecoveryForm();
+      showRecovery();
     }
   });
 
-  const { data, error } = await client.auth.getSession();
+  const {data, error} = await client.auth.getSession();
 
   if (error) {
-    showError("تعذر التحقق من الجلسة. افتح رابط البريد مرة أخرى.");
+    message("تعذر التحقق من الجلسة: " + error.message);
+    showLogin();
     return;
   }
 
-  if (!data.session) {
-    description.textContent =
-      "افتح رابط الدعوة أو رابط تعيين كلمة المرور من بريدك.";
-    return;
+  if (data.session) {
+    const {data:userData} = await client.auth.getUser();
+    accountEmail = userData?.user?.email || "";
+    await loadDashboard();
+  } else {
+    showLogin();
   }
-
-  const { data: userData, error: userError } =
-    await client.auth.getUser();
-
-  if (userError || !userData.user || !userData.user.email) {
-    showError("تعذر قراءة بريد الحساب.");
-    return;
-  }
-
-  accountEmail = userData.user.email;
-  description.textContent =
-    "اضغط لإرسال رابط آمن لتعيين كلمة المرور إلى بريدك.";
-  sendRecoveryButton.hidden = false;
 }
 
-sendRecoveryButton.addEventListener("click", async () => {
-  if (!accountEmail) {
-    showError("لم يتم العثور على بريد الحساب.");
-    return;
-  }
+$("loginForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  $("loginButton").disabled = true;
+  message("");
 
-  sendRecoveryButton.disabled = true;
-  sendRecoveryButton.textContent = "جارٍ إرسال الرابط...";
+  const {data, error} = await client.auth.signInWithPassword({
+    email: $("email").value.trim(),
+    password: $("loginPassword").value
+  });
 
-  const { error } =
-    await client.auth.resetPasswordForEmail(accountEmail, {
-      redirectTo: OWNER_REDIRECT
-    });
+  $("loginButton").disabled = false;
 
   if (error) {
-    showError("تعذر إرسال الرابط: " + error.message);
-    sendRecoveryButton.disabled = false;
-    sendRecoveryButton.textContent = "إعادة إرسال رابط التعيين";
+    message("تعذر تسجيل الدخول: " + error.message);
     return;
   }
 
-  description.textContent =
-    "افتح رسالة إعادة تعيين كلمة المرور في بريدك واضغط الرابط.";
-  showSuccess(
-    "تم طلب إرسال الرابط. تحقق من الوارد والرسائل غير المرغوب فيها."
-  );
-  sendRecoveryButton.textContent = "تم طلب إرسال الرابط";
+  accountEmail = data.user?.email || "";
+  await loadDashboard();
 });
 
-form.addEventListener("submit", async (event) => {
+$("passwordForm").addEventListener("submit", async event => {
   event.preventDefault();
 
-  const password = document.getElementById("password").value;
-  const confirm = document.getElementById("confirmPassword").value;
+  const password = $("password").value;
+  const confirm = $("confirmPassword").value;
 
   if (password.length < 8) {
-    showError("كلمة المرور يجب أن تكون 8 أحرف على الأقل.");
+    message("كلمة المرور يجب أن تكون 8 أحرف على الأقل.");
     return;
   }
 
   if (password !== confirm) {
-    showError("كلمتا المرور غير متطابقتين.");
+    message("كلمتا المرور غير متطابقتين.");
     return;
   }
 
-  saveButton.disabled = true;
-  saveButton.textContent = "جارٍ الحفظ...";
+  $("saveButton").disabled = true;
 
-  const { error } = await client.auth.updateUser({ password });
+  const {error} = await client.auth.updateUser({password});
+
+  $("saveButton").disabled = false;
 
   if (error) {
-    showError("تعذر حفظ كلمة المرور: " + error.message);
-    saveButton.disabled = false;
-    saveButton.textContent = "حفظ كلمة المرور";
+    message("تعذر حفظ كلمة المرور: " + error.message);
     return;
   }
 
-  form.hidden = true;
-  description.textContent = "تم تعيين كلمة المرور بنجاح.";
-  showSuccess("اكتمل إعداد كلمة المرور. احتفظ بها ولا تشاركها.");
+  $("passwordForm").hidden = true;
+  message("تم تعيين كلمة المرور بنجاح.", true);
+  $("description").textContent = "اكتمل إعداد حسابك. يمكنك تسجيل الدخول.";
+  showLogin();
 });
 
-initialize();
+$("sendRecoveryButton").addEventListener("click", async () => {
+  if (!accountEmail) {
+    message("لم يتم العثور على بريد الحساب.");
+    return;
+  }
+
+  $("sendRecoveryButton").disabled = true;
+
+  const {error} = await client.auth.resetPasswordForEmail(accountEmail, {
+    redirectTo: OWNER_REDIRECT
+  });
+
+  $("sendRecoveryButton").disabled = false;
+
+  if (error) {
+    message("تعذر إرسال الرابط: " + error.message);
+    return;
+  }
+
+  message("تم إرسال رابط التعيين إلى بريدك.", true);
+});
+
+$("logoutButton").addEventListener("click", async () => {
+  const {error} = await client.auth.signOut();
+
+  if (error) {
+    message("تعذر تسجيل الخروج: " + error.message);
+    return;
+  }
+
+  showLogin();
+  message("تم تسجيل الخروج.", true);
+});
+
+initialize().catch(error => {
+  $("description").textContent = "حدث خطأ أثناء تشغيل الصفحة.";
+  message(error?.message || "خطأ غير معروف.");
+});
+})();
 </script>
 </body>
 </html>
