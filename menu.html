@@ -32,7 +32,7 @@ function renderMenu(){
  $('restaurant').textContent=data.restaurant.name;
  const branches=data.branches||[];$('branch').innerHTML=branches.map(b=>'<option value="'+esc(b.id)+'">'+esc(b.name)+'</option>').join('');$('branch').disabled=branches.length<2;
  const cats=data.categories||[];
- $('menu').innerHTML=cats.length?cats.map(c=>'<section><h2 class="category">'+esc(c.name)+'</h2>'+((c.items||[]).map(i=>'<article class="item"><div class="info"><h3>'+esc(i.name)+'</h3>'+(i.description?'<p>'+esc(i.description)+'</p>':'')+'<div class="price">'+money(i.price)+'</div></div><button class="add" data-id="'+esc(i.id)+'" aria-label="إضافة '+esc(i.name)+'">+</button></article>').join('')||'<p class="empty">لا توجد أصناف متاحة حالياً.</p>')+'</section>').join(''):'<p class="empty">لا توجد أصناف متاحة حالياً.</p>';
+ $('menu').innerHTML=cats.length?cats.map(c=>'<section><h2 class="category">'+esc(c.name)+'</h2>'+((c.items||[]).map(i=>'<article class="item"><div class="info">'+(i.image_url?'<img src="'+esc(i.image_url)+'" alt="'+esc(i.name)+'" loading="lazy" style="width:100%;max-height:180px;object-fit:cover;border-radius:10px;margin-bottom:10px">':'')<h3>'+esc(i.name)+'</h3>'+(i.description?'<p>'+esc(i.description)+'</p>':'')+'<div class="price">'+money(i.price)+'</div></div><button class="add" data-id="'+esc(i.id)+'" aria-label="إضافة '+esc(i.name)+'">+</button></article>').join('')||'<p class="empty">لا توجد أصناف متاحة حالياً.</p>')+'</section>').join(''):'<p class="empty">لا توجد أصناف متاحة حالياً.</p>';
 }
 function renderCart(){
  const items=Object.values(cart).filter(x=>x.quantity>0),total=items.reduce((s,x)=>s+x.price*x.quantity,0);
