@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>قائمة المطعم</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<script src="config.js"></script>
+<style>
+:root{--ink:#18231f;--muted:#6c7771;--paper:#f5f6f3;--card:#fff;--line:#e2e7e2;--accent:#167b50}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font-family:Tajawal,Arial,sans-serif}
+header{background:#18231f;color:#fff;padding:24px 18px 30px}header>div,main{max-width:760px;margin:auto}header small{color:#c6d0ca}h1{margin:8px 0 4px;font-size:27px}
+main{padding:16px}.field{background:white;border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:14px}
+label{display:block;font-weight:700;margin-bottom:8px}select{width:100%;padding:12px;border:1px solid var(--line);border-radius:9px;background:#fff;font:inherit}
+h2{font-size:19px;margin:22px 0 10px}.item{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:13px;padding:13px;margin:9px 0}
+.item .info{flex:1;min-width:0}.item b{display:block;font-size:17px}.item p{margin:4px 0;color:var(--muted);font-size:14px}.price{font-weight:800;white-space:nowrap}
+button{font:inherit;border:0;border-radius:9px;padding:10px 14px;background:var(--ink);color:white;font-weight:700;cursor:pointer}
+button:disabled{opacity:.5}.add{background:var(--accent);min-width:75px}
+#cart{background:white;border:1px solid var(--line);border-radius:14px;padding:15px;margin:22px 0}
+.cartline{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--line)}.cartline span:first-child{flex:1}
+.qty{display:flex;align-items:center;gap:8px}.qty button{padding:4px 11px;background:#edf1ed;color:var(--ink)}
+.total{display:flex;justify-content:space-between;font-weight:800;font-size:19px;padding:14px 0}
+#send{width:100%;background:var(--accent);padding:15px}.muted,.empty{color:var(--muted);text-align:center;padding:18px}.error{color:#b3261e;white-space:pre-wrap}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<header><div><small>أهلاً بك في</small><h1 id="restaurant">جاري تحميل القائمة…</h1><small>اختر طلبك وسيصلك رقمه لمتابعة التجهيز</small></div></header>
+<main>
+<div class="field"><label for="branch">اختر الفرع</label><select id="branch" disabled><option>جاري التحميل…</option></select></div>
+<div id="menu"><p class="muted">يتم تحميل الأصناف…</p></div>
+<section id="cart" class="hide">
+<h2>سلة الطلب</h2><div id="lines"></div>
+<div class="total"><span>الإجمالي</span><span id="sum">0.00 ر.س</span></div>
+<button id="send">إرسال الطلب للكاشير</button>
+<p id="msg" class="error"></p>
+</section>
+</main>
+<script>
+const U=CFG.url,K=CFG.key,$=id=>document.getElementById(id);
+const slug=new URLSearchParams(location.search).get('slug');
+let data=null,cart={};
+const money=n=>Number(n||0).toFixed(2)+' ر.س';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function rpc(name,body){
+ const r=await fetch(U+'/rest/v1/rpc/'+name,{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const raw=await r.text();let j;try{j=raw?JSON.parse(raw):null}catch{j=raw}
+ if(!r.ok)throw new Error(typeof j==='string'?j:(j.message||j.details||'تعذر تحميل البيانات'));
+ return j;
+}
+async function init(){
+ if(!slug){$('restaurant').textContent='رابط القائمة غير مكتمل';$('menu').innerHTML='<p class="error">أضف رمز المطعم إلى الرابط هكذا: menu.html?slug=demo</p>';return}
+ try{
+ data=await rpc('public_menu_by_slug',{p_slug:slug});
+ if(!data||!data.restaurant)throw new Error('لم نعثر على هذا المطعم. تحقق من رابط القائمة.');
+ $('restaurant').textContent=data.restaurant.name;
+ const branches=data.branches||[];
+ if(!branches.length)throw new Error('لا يوجد فرع متاح لهذا المطعم حالياً.');
+ $('branch').innerHTML=branches.map(b=>'<option value="'+esc(b.id)+'">'+esc(b.name)+'</option>').join('');
+ $('branch').disabled=false;
+ drawMenu();
+ }catch(e){$('restaurant').textContent='القائمة غير متاحة';$('menu').innerHTML='<p class="error">'+esc(e.message)+'</p>'}
+}
+function drawMenu(){
+ const cats=data.categories||[];
+ if(!cats.length){$('menu').innerHTML='<p class="empty">لا توجد أصناف متاحة حالياً.</p>';return}
+ $('menu').innerHTML=cats.map(c=>{
+ const items=c.items||[];
+ if(!items.length)return '';
+ return '<section><h2>'+esc(c.name)+'</h2>'+items.map(i=>'<article class="item"><div class="info"><b>'+esc(i.name)+'</b>'+(i.description?'<p>'+esc(i.description)+'</p>':'')+'</div><span class="price">'+money(i.price)+'</span><button class="add" data-add="'+esc(i.id)+'">أضف</button></article>').join('')+'</section>';
+ }).join('')||'<p class="empty">لا توجد أصناف متاحة حالياً.</p>';
+}
+$('menu').onclick=e=>{
+ const b=e.target.closest('[data-add]');if(!b)return;
+ const id=b.dataset.add;
+ const item=(data.categories||[]).flatMap(c=>c.items||[]).find(i=>i.id===id);
+ if(!item)return;
+ cart[id]??={id:item.id,name:item.name,price:Number(item.price),quantity:0};
+ cart[id].quantity=Math.min(99,cart[id].quantity+1);drawCart();
+};
+function drawCart(){
+ const rows=Object.values(cart).filter(x=>x.quantity>0);
+ $('cart').classList.toggle('hide',!rows.length);
+ $('lines').innerHTML=rows.map(x=>'<div class="cartline"><span>'+esc(x.name)+'<br><small>'+money(x.price)+'</small></span><div class="qty"><button data-change="-1" data-id="'+x.id+'">−</button><b>'+x.quantity+'</b><button data-change="1" data-id="'+x.id+'">+</button></div><b>'+money(x.price*x.quantity)+'</b></div>').join('');
+ $('sum').textContent=money(rows.reduce((s,x)=>s+x.price*x.quantity,0));
+}
+$('lines').onclick=e=>{
+ const b=e.target.closest('[data-change]');if(!b)return;
+ const x=cart[b.dataset.id];if(!x)return;
+ x.quantity+=Number(b.dataset.change);if(x.quantity<=0)delete cart[b.dataset.id];
+ drawCart();
+};
+$('send').onclick=async()=>{
+ const items=Object.values(cart).filter(x=>x.quantity>0).map(x=>({id:x.id,quantity:x.quantity}));
+ if(!items.length)return;
+ const b=$('send');b.disabled=true;$('msg').textContent='جاري إرسال طلبك…';
+ try{
+ const result=await rpc('create_customer_order',{p_slug:slug,p_branch_id:$('branch').value,p_items:items});
+ const token=result.token||result.order_token;
+ if(!token)throw new Error('تم استلام رد غير مكتمل من النظام. تواصل مع الموظف.');
+ location.href='o.html?t='+encodeURIComponent(token);
+ }catch(e){$('msg').textContent='لم يتم إرسال الطلب: '+e.message;b.disabled=false}
+};
+init();
+</script>
+</body>
+</html>
