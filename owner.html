@@ -7,16 +7,26 @@
 <title>لوحة مالك المطعم - Pager</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;padding:20px;background:#f3f4f6;font-family:Arial,sans-serif}
-.card{width:100%;max-width:520px;margin:40px auto;background:white;padding:24px;border-radius:16px;box-shadow:0 8px 30px #0001}
-h2{text-align:center;color:#222}
-p{line-height:1.8;color:#666}
-input,button{width:100%;padding:14px;margin-top:12px;border-radius:9px;font-size:16px}
-input{border:1px solid #ddd}
+body{margin:0;padding:16px;background:#f3f4f6;font-family:Arial,sans-serif;color:#222}
+.card{max-width:650px;margin:20px auto;background:white;padding:20px;border-radius:15px;box-shadow:0 5px 25px #0001}
+h2{text-align:center}
+h3{margin-top:25px}
+p{line-height:1.7;color:#666}
+input,select,textarea,button{width:100%;padding:12px;margin-top:9px;border-radius:8px;font-size:15px}
+input,select,textarea{border:1px solid #ddd;background:white}
+textarea{min-height:70px}
 button{border:0;background:#222;color:white;cursor:pointer}
-button:disabled{opacity:.6}
+button:disabled{opacity:.5}
+button.secondary{background:#666}
+button.green{background:#16803c}
+button.red{background:#b42318}
 [hidden]{display:none!important}
-.restaurant{padding:14px;margin-top:12px;background:#f7f7f7;border-radius:10px}
+.restaurant,.item,.category{padding:13px;margin-top:10px;background:#f7f7f7;border-radius:10px}
+.item,.category{border:1px solid #eee}
+.actions{display:flex;gap:7px;flex-wrap:wrap}
+.actions button{flex:1;min-width:100px}
+small{color:#777}
+hr{border:0;border-top:1px solid #eee;margin:22px 0}
 </style>
 </head>
 <body>
@@ -28,21 +38,50 @@ button:disabled{opacity:.6}
 <form id="loginForm" hidden>
 <input id="email" type="email" placeholder="البريد الإلكتروني" required>
 <input id="loginPassword" type="password" placeholder="كلمة المرور" required>
-<button id="loginButton" type="submit">دخول</button>
+<button id="loginButton">دخول</button>
 </form>
 
 <form id="passwordForm" hidden>
 <input id="password" type="password" placeholder="كلمة المرور الجديدة" minlength="8" required>
 <input id="confirmPassword" type="password" placeholder="تأكيد كلمة المرور" minlength="8" required>
-<button id="saveButton" type="submit">حفظ كلمة المرور</button>
+<button id="saveButton">حفظ كلمة المرور</button>
 </form>
 
-<button id="sendRecoveryButton" type="button" hidden>إرسال رابط تعيين كلمة المرور</button>
+<button id="sendRecoveryButton" hidden>إرسال رابط تعيين كلمة المرور</button>
 
 <section id="dashboard" hidden>
 <h3>مطاعمي</h3>
-<div id="restaurants"></div>
-<button id="logoutButton" type="button">تسجيل الخروج</button>
+<select id="restaurantSelect"></select>
+
+<hr>
+
+<h3>أقسام القائمة</h3>
+<form id="categoryForm">
+<input id="categoryName" placeholder="اسم القسم الجديد" required>
+<button class="green">إضافة قسم</button>
+</form>
+<div id="categories"></div>
+
+<hr>
+
+<h3>إضافة صنف جديد</h3>
+<form id="itemForm">
+<input id="itemName" placeholder="اسم الصنف" required>
+<textarea id="itemDescription" placeholder="وصف الصنف (اختياري)"></textarea>
+<input id="itemPrice" type="number" min="0" step="0.01" placeholder="السعر" required>
+<input id="itemImage" type="url" placeholder="رابط صورة الصنف (اختياري)">
+<select id="itemCategory" required>
+<option value="">اختر القسم</option>
+</select>
+<button id="itemSaveButton" class="green">إضافة الصنف</button>
+<button id="cancelEditButton" class="secondary" type="button" hidden>إلغاء التعديل</button>
+</form>
+
+<h3>أصناف القائمة</h3>
+<div id="items"></div>
+
+<hr>
+<button id="logoutButton" class="red">تسجيل الخروج</button>
 </section>
 </main>
 
@@ -57,6 +96,11 @@ const OWNER_REDIRECT = "https://pager-order-git-admin-dashboard-development-page
 
 const $ = id => document.getElementById(id);
 let client;
+let restaurants = [];
+let categories = [];
+let items = [];
+let selectedRestaurant = "";
+let editingItemId = null;
 let accountEmail = "";
 
 function message(text, success=false) {
@@ -84,7 +128,6 @@ function showRecovery() {
 async function loadDashboard() {
   $("loginForm").hidden = true;
   $("passwordForm").hidden = true;
-  $("sendRecoveryButton").hidden = true;
   $("dashboard").hidden = false;
   $("description").textContent = "جارٍ تحميل مطاعمك...";
 
@@ -93,7 +136,6 @@ async function loadDashboard() {
 
   if (idsError) {
     message("تعذر تحميل المطاعم: " + idsError.message);
-    $("description").textContent = "تعذر تحميل لوحة المالك.";
     return;
   }
 
@@ -102,8 +144,7 @@ async function loadDashboard() {
     .filter(Boolean);
 
   if (!ids.length) {
-    $("restaurants").textContent = "لا يوجد مطعم مرتبط بهذا الحساب.";
-    $("description").textContent = "تم تسجيل الدخول.";
+    $("description").textContent = "لا يوجد مطعم مرتبط بهذا الحساب.";
     return;
   }
 
@@ -113,35 +154,315 @@ async function loadDashboard() {
     .in("id", ids);
 
   if (error) {
-    message("تعذر قراءة بيانات المطاعم: " + error.message);
+    message("تعذر قراءة المطاعم: " + error.message);
     return;
   }
 
-  $("restaurants").replaceChildren();
+  restaurants = data || [];
+  $("restaurantSelect").replaceChildren();
 
-  (data || []).forEach(restaurant => {
-    const item = document.createElement("div");
-    item.className = "restaurant";
-
-    const name = document.createElement("strong");
-    name.textContent = restaurant.name || "مطعم";
-    item.appendChild(name);
-
-    const slug = document.createElement("p");
-    slug.textContent = "الرابط المختصر: " + (restaurant.slug || "غير محدد");
-    item.appendChild(slug);
-
-    $("restaurants").appendChild(item);
+  restaurants.forEach(restaurant => {
+    const option = document.createElement("option");
+    option.value = restaurant.id;
+    option.textContent = restaurant.name;
+    $("restaurantSelect").appendChild(option);
   });
 
+  selectedRestaurant = restaurants[0].id;
+  $("restaurantSelect").value = selectedRestaurant;
+
   $("description").textContent = "تم تسجيل الدخول بنجاح.";
-  message("تم تحميل بيانات المطاعم.", true);
+  await loadMenu();
+}
+
+async function loadMenu() {
+  if (!selectedRestaurant) return;
+
+  message("جارٍ تحميل القائمة...", true);
+
+  const [categoryResult, itemResult] = await Promise.all([
+    client.from("menu_categories")
+      .select("*")
+      .eq("restaurant_id", selectedRestaurant)
+      .order("sort_order"),
+    client.from("menu_items")
+      .select("*")
+      .eq("restaurant_id", selectedRestaurant)
+      .order("sort_order")
+  ]);
+
+  if (categoryResult.error) {
+    message("تعذر تحميل الأقسام: " + categoryResult.error.message);
+    return;
+  }
+
+  if (itemResult.error) {
+    message("تعذر تحميل الأصناف: " + itemResult.error.message);
+    return;
+  }
+
+  categories = categoryResult.data || [];
+  items = itemResult.data || [];
+
+  renderCategories();
+  renderCategorySelect();
+  renderItems();
+
+  message("تم تحميل الأقسام والأصناف بنجاح.", true);
+}
+
+function renderCategories() {
+  const container = $("categories");
+  container.replaceChildren();
+
+  if (!categories.length) {
+    container.textContent = "لا توجد أقسام حتى الآن.";
+    return;
+  }
+
+  categories.forEach(category => {
+    const box = document.createElement("div");
+    box.className = "category";
+
+    const name = document.createElement("strong");
+    name.textContent = category.name;
+    box.appendChild(name);
+
+    const status = document.createElement("p");
+    status.textContent = category.is_active ? "القسم مفعّل" : "القسم متوقف";
+    box.appendChild(status);
+
+    const actions = document.createElement("div");
+    actions.className = "actions";
+
+    const edit = document.createElement("button");
+    edit.textContent = "تعديل الاسم";
+    edit.className = "secondary";
+    edit.onclick = () => editCategory(category);
+
+    const toggle = document.createElement("button");
+    toggle.textContent = category.is_active ? "إيقاف القسم" : "تفعيل القسم";
+    toggle.onclick = () => toggleCategory(category);
+
+    actions.append(edit, toggle);
+    box.appendChild(actions);
+    container.appendChild(box);
+  });
+}
+
+function renderCategorySelect() {
+  const select = $("itemCategory");
+  select.replaceChildren();
+
+  const first = document.createElement("option");
+  first.value = "";
+  first.textContent = "اختر القسم";
+  select.appendChild(first);
+
+  categories.filter(c => c.is_active).forEach(category => {
+    const option = document.createElement("option");
+    option.value = category.id;
+    option.textContent = category.name;
+    select.appendChild(option);
+  });
+}
+
+function renderItems() {
+  const container = $("items");
+  container.replaceChildren();
+
+  if (!items.length) {
+    container.textContent = "لا توجد أصناف حتى الآن.";
+    return;
+  }
+
+  items.forEach(item => {
+    const box = document.createElement("div");
+    box.className = "item";
+
+    const name = document.createElement("strong");
+    name.textContent = item.name;
+    box.appendChild(name);
+
+    const price = document.createElement("p");
+    price.textContent = "السعر: " + item.price;
+    box.appendChild(price);
+
+    const description = document.createElement("p");
+    description.textContent = item.description || "لا يوجد وصف";
+    box.appendChild(description);
+
+    const category = categories.find(c => c.id === item.category_id);
+    const categoryName = document.createElement("small");
+    categoryName.textContent = "القسم: " + (category?.name || "غير محدد");
+    box.appendChild(categoryName);
+
+    const status = document.createElement("p");
+    status.textContent = item.is_available ? "الصنف متاح" : "الصنف غير متاح";
+    box.appendChild(status);
+
+    const actions = document.createElement("div");
+    actions.className = "actions";
+
+    const edit = document.createElement("button");
+    edit.textContent = "تعديل الصنف";
+    edit.className = "secondary";
+    edit.onclick = () => startEditItem(item);
+
+    const toggle = document.createElement("button");
+    toggle.textContent = item.is_available ? "إيقاف الصنف" : "إتاحة الصنف";
+    toggle.onclick = () => toggleItem(item);
+
+    actions.append(edit, toggle);
+    box.appendChild(actions);
+    container.appendChild(box);
+  });
+}
+
+async function editCategory(category) {
+  const newName = prompt("اكتب اسم القسم الجديد:", category.name);
+  if (newName === null) return;
+
+  const name = newName.trim();
+  if (!name) {
+    message("اكتب اسم القسم.");
+    return;
+  }
+
+  const {error} = await client.from("menu_categories")
+    .update({name})
+    .eq("id", category.id)
+    .eq("restaurant_id", selectedRestaurant);
+
+  if (error) {
+    message("تعذر تعديل القسم: " + error.message);
+    return;
+  }
+
+  message("تم تعديل اسم القسم.", true);
+  await loadMenu();
+}
+
+async function toggleCategory(category) {
+  const {error} = await client.from("menu_categories")
+    .update({is_active: !category.is_active})
+    .eq("id", category.id)
+    .eq("restaurant_id", selectedRestaurant);
+
+  if (error) {
+    message("تعذر تحديث القسم: " + error.message);
+    return;
+  }
+
+  await loadMenu();
+}
+
+$("categoryForm").addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const name = $("categoryName").value.trim();
+  if (!name) return;
+
+  const {error} = await client.from("menu_categories").insert({
+    restaurant_id: selectedRestaurant,
+    name,
+    sort_order: categories.length + 1,
+    is_active: true
+  });
+
+  if (error) {
+    message("تعذر إضافة القسم: " + error.message);
+    return;
+  }
+
+  $("categoryName").value = "";
+  message("تمت إضافة القسم بنجاح.", true);
+  await loadMenu();
+});
+
+function startEditItem(item) {
+  editingItemId = item.id;
+  $("itemName").value = item.name || "";
+  $("itemDescription").value = item.description || "";
+  $("itemPrice").value = item.price;
+  $("itemImage").value = item.image_url || "";
+  $("itemCategory").value = item.category_id || "";
+  $("itemSaveButton").textContent = "حفظ التعديلات";
+  $("cancelEditButton").hidden = false;
+  $("itemForm").scrollIntoView({behavior:"smooth"});
+}
+
+function resetItemForm() {
+  editingItemId = null;
+  $("itemForm").reset();
+  $("itemSaveButton").textContent = "إضافة الصنف";
+  $("cancelEditButton").hidden = true;
+}
+
+$("cancelEditButton").addEventListener("click", resetItemForm);
+
+$("itemForm").addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const name = $("itemName").value.trim();
+  const categoryId = $("itemCategory").value;
+  const price = Number($("itemPrice").value);
+
+  if (!name || !categoryId || !Number.isFinite(price) || price < 0) {
+    message("تحقق من اسم الصنف والقسم والسعر.");
+    return;
+  }
+
+  const payload = {
+    restaurant_id: selectedRestaurant,
+    category_id: categoryId,
+    name,
+    description: $("itemDescription").value.trim() || null,
+    price,
+    image_url: $("itemImage").value.trim() || null
+  };
+
+  let result;
+
+  if (editingItemId) {
+    result = await client.from("menu_items")
+      .update(payload)
+      .eq("id", editingItemId)
+      .eq("restaurant_id", selectedRestaurant);
+  } else {
+    payload.is_available = true;
+    payload.sort_order = items.length + 1;
+    result = await client.from("menu_items").insert(payload);
+  }
+
+  if (result.error) {
+    message("تعذر حفظ الصنف: " + result.error.message);
+    return;
+  }
+
+  resetItemForm();
+  message("تم حفظ الصنف بنجاح.", true);
+  await loadMenu();
+});
+
+async function toggleItem(item) {
+  const {error} = await client.from("menu_items")
+    .update({is_available: !item.is_available})
+    .eq("id", item.id)
+    .eq("restaurant_id", selectedRestaurant);
+
+  if (error) {
+    message("تعذر تحديث الصنف: " + error.message);
+    return;
+  }
+
+  await loadMenu();
 }
 
 async function initialize() {
   if (!window.supabase) {
     $("description").textContent = "تعذر تشغيل الصفحة.";
-    message("لم يتم تحميل مكتبة Supabase. تحقق من الاتصال بالإنترنت ثم أعد فتح الصفحة.");
+    message("تعذر تحميل مكتبة Supabase. تحقق من الإنترنت.");
     return;
   }
 
@@ -173,7 +494,6 @@ async function initialize() {
 $("loginForm").addEventListener("submit", async event => {
   event.preventDefault();
   $("loginButton").disabled = true;
-  message("");
 
   const {data, error} = await client.auth.signInWithPassword({
     email: $("email").value.trim(),
@@ -195,22 +515,14 @@ $("passwordForm").addEventListener("submit", async event => {
   event.preventDefault();
 
   const password = $("password").value;
-  const confirm = $("confirmPassword").value;
 
-  if (password.length < 8) {
-    message("كلمة المرور يجب أن تكون 8 أحرف على الأقل.");
-    return;
-  }
-
-  if (password !== confirm) {
-    message("كلمتا المرور غير متطابقتين.");
+  if (password.length < 8 || password !== $("confirmPassword").value) {
+    message("تأكد من تطابق كلمتي المرور وأن تكون 8 أحرف على الأقل.");
     return;
   }
 
   $("saveButton").disabled = true;
-
   const {error} = await client.auth.updateUser({password});
-
   $("saveButton").disabled = false;
 
   if (error) {
@@ -219,9 +531,8 @@ $("passwordForm").addEventListener("submit", async event => {
   }
 
   $("passwordForm").hidden = true;
-  message("تم تعيين كلمة المرور بنجاح.", true);
-  $("description").textContent = "اكتمل إعداد حسابك. يمكنك تسجيل الدخول.";
   showLogin();
+  message("تم تعيين كلمة المرور بنجاح. سجل الدخول الآن.", true);
 });
 
 $("sendRecoveryButton").addEventListener("click", async () => {
@@ -230,13 +541,9 @@ $("sendRecoveryButton").addEventListener("click", async () => {
     return;
   }
 
-  $("sendRecoveryButton").disabled = true;
-
   const {error} = await client.auth.resetPasswordForEmail(accountEmail, {
     redirectTo: OWNER_REDIRECT
   });
-
-  $("sendRecoveryButton").disabled = false;
 
   if (error) {
     message("تعذر إرسال الرابط: " + error.message);
@@ -244,6 +551,12 @@ $("sendRecoveryButton").addEventListener("click", async () => {
   }
 
   message("تم إرسال رابط التعيين إلى بريدك.", true);
+});
+
+$("restaurantSelect").addEventListener("change", async () => {
+  selectedRestaurant = $("restaurantSelect").value;
+  resetItemForm();
+  await loadMenu();
 });
 
 $("logoutButton").addEventListener("click", async () => {
@@ -262,6 +575,7 @@ initialize().catch(error => {
   $("description").textContent = "حدث خطأ أثناء تشغيل الصفحة.";
   message(error?.message || "خطأ غير معروف.");
 });
+
 })();
 </script>
 </body>
