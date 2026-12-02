@@ -39,6 +39,10 @@ using (
   or public.is_platform_admin()
 );
 
+-- RLS policies do not grant SQL table privileges by themselves.
+-- This grant allows signed-in staff to read order lines, subject to the policy above.
+grant select on public.order_items to authenticated;
+
 create or replace function public.public_menu_by_slug(p_slug text)
 returns jsonb
 language plpgsql
@@ -50,6 +54,10 @@ declare
   v_restaurant_id uuid;
   v_result jsonb;
 begin
+  if p_slug is null or btrim(p_slug) = '' then
+    return null;
+  end if;
+
   select r.id
     into v_restaurant_id
   from public.restaurants r
