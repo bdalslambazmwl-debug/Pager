@@ -39,6 +39,7 @@ hr{border:0;border-top:1px solid #eee;margin:22px 0}
 <input id="email" type="email" placeholder="البريد الإلكتروني" required>
 <input id="loginPassword" type="password" placeholder="كلمة المرور" required>
 <button id="loginButton">دخول</button>
+<button id="forgotPasswordButton" type="button" class="secondary">نسيت كلمة المرور؟</button>
 </form>
 
 <form id="passwordForm" hidden>
@@ -490,6 +491,25 @@ async function initialize() {
     showLogin();
   }
 }
+
+$("forgotPasswordButton").addEventListener("click", async () => {
+  const email = $("email").value.trim();
+  if (!email) {
+    message("اكتب البريد الإلكتروني أولاً.");
+    $("email").focus();
+    return;
+  }
+  $("forgotPasswordButton").disabled = true;
+  const {error} = await client.auth.resetPasswordForEmail(email, {
+    redirectTo: OWNER_REDIRECT
+  });
+  $("forgotPasswordButton").disabled = false;
+  if (error) {
+    message("تعذر إرسال رابط التعيين: " + error.message);
+    return;
+  }
+  message("تم إرسال رابط تعيين كلمة المرور إلى بريدك.", true);
+});
 
 $("loginForm").addEventListener("submit", async event => {
   event.preventDefault();
