@@ -246,4 +246,62 @@ grant execute on function public.public_menu_by_slug(text) to anon, authenticate
 revoke all on function public.create_customer_order(text, uuid, jsonb) from public;
 grant execute on function public.create_customer_order(text, uuid, jsonb) to anon, authenticated;
 
+
+-- Public display bucket for restaurant menu photos.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'menu-images',
+  'menu-images',
+  true,
+  5242880,
+  array['image/jpeg', 'image/png', 'image/webp']
+)
+on conflict (id) do update
+set public = true,
+    file_size_limit = excluded.file_size_limit,
+    allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists menu_images_staff_upload on storage.objects;
+create policy menu_images_staff_upload
+on storage.objects
+for insert
+to authenticated
+with check (
+  bucket_id = 'menu-images'
+  and (storage.foldername(name))[1] in (
+    select mr.restaurant_id::text from public.my_restaurants() as mr(restaurant_id)
+  )
+);
+
+drop policy if exists menu_images_staff_update on storage.objects;
+create policy menu_images_staff_update
+on storage.objects
+for update
+to authenticated
+using (
+  bucket_id = 'menu-images'
+  and (storage.foldername(name))[1] in (
+    select mr.restaurant_id::text from public.my_restaurants() as mr(restaurant_id)
+  )
+)
+with check (
+  bucket_id = 'menu-images'
+  and (storage.foldername(name))[1] in (
+    select mr.restaurant_id::text from public.my_restaurants() as mr(restaurant_id)
+  )
+);
+
+drop policy if exists menu_images_staff_delete on storage.objects;
+create policy menu_images_staff_delete
+on storage.objects
+for delete
+to authenticated
+using (
+  bucket_id = 'menu-images'
+  and (storage.foldername(name))[1] in (
+    select mr.restaurant_id::text from public.my_restaurants() as mr(restaurant_id)
+  )
+);
+
+
 commit;
