@@ -25,6 +25,32 @@ create table if not exists public.order_items (
 create index if not exists order_items_order_id_idx
   on public.order_items(order_id);
 
+create table if not exists public.subscriptions (
+  id uuid primary key default gen_random_uuid(),
+  restaurant_id uuid not null references public.restaurants(id) on delete cascade,
+  plan_name text not null,
+  amount numeric(12,2) not null default 0 check (amount >= 0),
+  status text not null default 'trial'
+    check (status in ('active', 'trial', 'expired', 'cancelled')),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists subscriptions_restaurant_id_idx
+  on public.subscriptions(restaurant_id);
+
+alter table public.subscriptions enable row level security;
+
+drop policy if exists subscriptions_platform_admin on public.subscriptions;
+create policy subscriptions_platform_admin
+on public.subscriptions
+for all
+to authenticated
+using (public.is_platform_admin())
+with check (public.is_platform_admin());
+
+grant select, insert, update, delete on public.subscriptions to authenticated;
+
+
 alter table public.order_items enable row level security;
 
 drop policy if exists order_items_staff_read on public.order_items;
