@@ -1,0 +1,107 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
+
+  const respond = (body: Record<string, unknown>, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+
+  if (req.method !== "POST") {
+    return respond({ error: "Method not allowed" }, 405);
+  }
+
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const authorization = req.headers.get("Authorization");
+
+  if (!supabaseUrl || !anonKey || !serviceRoleKey || !authorization) {
+    return respond({ error: "Server authentication is not configured" }, 500);
+  }
+
+  try {
+    const userClient = createClient(supabaseUrl, anonKey, {
+      global: { headers: { Authorization: authorization } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: userData, error: userError } = await userClient.auth.getUser();
+
+    if (userError || !userData.user) {
+      return respond({ error: "Authentication required" }, 401);
+    }
+
+    const { data: isAdmin, error: adminCheckError } =
+      await userClient.rpc("is_platform_admin");
+
+    if (adminCheckError || isAdmin !== true) {
+      return respond({ error: "Platform administrator permission required" }, 403);
+    }
+
+    const payload = await req.json().catch(() => null);
+    const restaurantId = payload?.restaurant_id;
+    const email = typeof payload?.email === "string"
+      ? payload.email.trim().toLowerCase()
+      : "";
+
+    if (
+      typeof restaurantId !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(restaurantId) ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+    ) {
+      return respond({ error: "Valid restaurant and email are required" }, 400);
+    }
+
+    const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+
+    const { data: restaurant, error: restaurantError } = await adminClient
+      .from("restaurants")
+      .select("id")
+      .eq("id", restaurantId)
+      .maybeSingle();
+
+    if (restaurantError || !restaurant) {
+      return respond({ error: "Restaurant not found" }, 404);
+    }
+
+    const { data: invitation, error: inviteError } =
+      await adminClient.auth.admin.inviteUserByEmail(email, {
+        redirectTo: "https://pager-order-git-admin-dashboard-development-pager5.vercel.app/owner.html",
+      });
+
+    if (inviteError || !invitation.user) {
+      return respond({
+        error: inviteError?.message || "Could not invite this email address",
+      }, 400);
+    }
+
+    const { error: staffError } = await adminClient.from("staff").upsert({
+      user_id: invitation.user.id,
+      restaurant_id: restaurantId,
+      role: "owner",
+    }, { onConflict: "user_id,restaurant_id" });
+
+    if (staffError) {
+      await adminClient.auth.admin.deleteUser(invitation.user.id);
+      return respond({ error: "Could not link owner to restaurant: " + staffError.message }, 500);
+    }
+
+    return respond({ success: true, message: "Owner invitation sent" });
+  } catch (error) {
+    return respond({
+      error: error instanceof Error ? error.message : "Unexpected server error",
+    }, 500);
+  }
+});
