@@ -296,7 +296,7 @@ language sql
 stable
 security definer
 set search_path = ''
-as $
+as $$
   select jsonb_build_object(
     'number', o.number,
     'status', o.status
@@ -304,7 +304,7 @@ as $
   from public.orders o
   where o.token = t
   limit 1;
-$;
+$$;
 
 revoke all on function public.public_menu_by_slug(text) from public;
 grant execute on function public.public_menu_by_slug(text) to anon, authenticated;
