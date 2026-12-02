@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -19,6 +20,7 @@
     .stats{display:flex;gap:10px;flex-wrap:wrap}
     .stat{background:#eef2f5;padding:15px;border-radius:8px;flex:1;min-width:100px}
     #message{padding:10px;color:#9b2525}
+    .help{color:#687684;font-size:14px}
   </style>
 </head>
 <body>
@@ -64,6 +66,15 @@
     </section>
 
     <section>
+      <h3>إنشاء حساب مالك مطعم</h3>
+      <p class="help">سيتم إرسال دعوة إلى البريد الإلكتروني لمالك المطعم المحدد.</p>
+      <select id="ownerRestaurant"></select>
+      <input id="ownerEmail" type="email" placeholder="البريد الإلكتروني للمالك">
+      <button id="addOwnerBtn">إرسال دعوة المالك</button>
+      <div id="ownerMessage"></div>
+    </section>
+
+    <section>
       <h3>إضافة اشتراك</h3>
       <select id="subscriptionRestaurant"></select>
       <input id="planName" value="شهري" placeholder="نوع الاشتراك">
@@ -87,6 +98,7 @@
 <script>
 (() => {
   const $ = id => document.getElementById(id);
+
   const showMessage = (message, error = false) => {
     $("message").textContent = message;
     $("message").style.color = error ? "#b42318" : "#167044";
@@ -147,9 +159,10 @@
     $("branchCount").textContent = (b.data || []).length;
     $("subscriptionCount").textContent = (s.data || []).length;
 
-    ["branchRestaurant", "subscriptionRestaurant"].forEach(id => {
+    ["branchRestaurant", "subscriptionRestaurant", "ownerRestaurant"].forEach(id => {
       const select = $(id);
       select.replaceChildren();
+
       restaurants.forEach(item => {
         const option = document.createElement("option");
         option.value = item.id;
@@ -173,6 +186,7 @@
 
   $("loginBtn").onclick = async () => {
     $("loginMessage").textContent = "جاري تسجيل الدخول...";
+
     const { error } = await client.auth.signInWithPassword({
       email: $("email").value.trim(),
       password: $("password").value
@@ -182,6 +196,7 @@
       $("loginMessage").textContent = error.message;
       return;
     }
+
     await verifyAdmin();
   };
 
@@ -223,6 +238,65 @@
     if (error) return showMessage(error.message, true);
     $("branchName").value = "";
     await loadData();
+  };
+
+  $("addOwnerBtn").onclick = async () => {
+    const restaurant_id = $("ownerRestaurant").value;
+    const email = $("ownerEmail").value.trim();
+
+    $("ownerMessage").textContent = "";
+
+    if (!restaurant_id || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      $("ownerMessage").textContent = "اختر مطعمًا وأدخل بريدًا إلكترونيًا صحيحًا.";
+      return;
+    }
+
+    const { data: { session }, error: sessionError } =
+      await client.auth.getSession();
+
+    if (sessionError || !session) {
+      $("ownerMessage").textContent = "انتهت جلسة الدخول. سجّل الدخول مجددًا.";
+      return;
+    }
+
+    const button = $("addOwnerBtn");
+    button.disabled = true;
+    button.textContent = "جاري إرسال الدعوة...";
+
+    try {
+      const response = await fetch(
+        `${window.CFG.url}/functions/v1/create-restaurant-owner`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "apikey": window.CFG.key,
+            "Authorization": `Bearer ${session.access_token}`
+          },
+          body: JSON.stringify({ restaurant_id, email })
+        }
+      );
+
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        $("ownerMessage").textContent =
+          result.error || result.message ||
+          `تعذر إنشاء المالك. رمز الاستجابة: ${response.status}`;
+        return;
+      }
+
+      $("ownerMessage").textContent =
+        "تم إنشاء ربط المالك بنجاح وإرسال الدعوة إلى البريد الإلكتروني.";
+
+      $("ownerEmail").value = "";
+    } catch (error) {
+      $("ownerMessage").textContent =
+        "تعذر الاتصال بالدالة: " + error.message;
+    } finally {
+      button.disabled = false;
+      button.textContent = "إرسال دعوة المالك";
+    }
   };
 
   $("addSubscriptionBtn").onclick = async () => {
