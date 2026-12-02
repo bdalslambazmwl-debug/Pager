@@ -50,7 +50,7 @@ function render(o){
 async function poll(){
   try{
     const r=await fetch(U+'/rest/v1/rpc/order_status_by_token',{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify({t})});
-    const d=await r.json();render(Array.isArray(d)?d[0]:null);
+    const d=await r.json();render(Array.isArray(d)?(d[0]||null):d);
   }catch(e){}
 }
 poll();setInterval(poll,3000);
