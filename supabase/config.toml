@@ -1,0 +1,4 @@
+project_id = "vssbdzwvztgvwlxbsjym"
+
+[functions.create-restaurant-owner]
+verify_jwt = true
