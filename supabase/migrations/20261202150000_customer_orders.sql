@@ -7,6 +7,10 @@ begin;
 alter table public.orders
   add column if not exists total_amount numeric(12,2) not null default 0;
 
+-- The prior read-only audit found no duplicate numbers per branch.
+create unique index if not exists orders_branch_number_key
+  on public.orders(branch_id, number);
+
 create table if not exists public.order_items (
   id uuid primary key default gen_random_uuid(),
   order_id uuid not null references public.orders(id) on delete cascade,
@@ -141,9 +145,21 @@ declare
   v_line_total numeric(12,2);
   v_total numeric(12,2) := 0;
 begin
+  if p_slug is null or btrim(p_slug) = '' then
+    raise exception 'Restaurant slug is required';
+  end if;
+
+  if p_branch_id is null then
+    raise exception 'Branch is required';
+  end if;
+
   if p_items is null or jsonb_typeof(p_items) <> 'array'
      or jsonb_array_length(p_items) = 0 then
     raise exception 'The order must contain at least one item';
+  end if;
+
+  if jsonb_array_length(p_items) > 40 then
+    raise exception 'An order cannot contain more than 40 item lines';
   end if;
 
   select r.id
@@ -185,6 +201,10 @@ begin
   for v_line in
     select value from jsonb_array_elements(p_items)
   loop
+    if jsonb_typeof(v_line) <> 'object' then
+      raise exception 'Each order line must be an object';
+    end if;
+
     begin
       v_item_id := (v_line->>'id')::uuid;
       v_quantity := (v_line->>'quantity')::integer;
@@ -192,7 +212,8 @@ begin
       raise exception 'Invalid item or quantity in order';
     end;
 
-    if v_quantity < 1 or v_quantity > 99 then
+    if v_item_id is null or v_quantity is null
+       or v_quantity < 1 or v_quantity > 99 then
       raise exception 'Quantity must be between 1 and 99';
     end if;
 
@@ -240,11 +261,33 @@ begin
 end;
 $$;
 
+
+
+-- Public customer tracking exposes only the order number and status by secret token.
+create or replace function public.order_status_by_token(t uuid)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $
+  select jsonb_build_object(
+    'number', o.number,
+    'status', o.status
+  )
+  from public.orders o
+  where o.token = t
+  limit 1;
+$;
+
 revoke all on function public.public_menu_by_slug(text) from public;
 grant execute on function public.public_menu_by_slug(text) to anon, authenticated;
 
 revoke all on function public.create_customer_order(text, uuid, jsonb) from public;
 grant execute on function public.create_customer_order(text, uuid, jsonb) to anon, authenticated;
+
+revoke all on function public.order_status_by_token(uuid) from public;
+grant execute on function public.order_status_by_token(uuid) to anon, authenticated;
 
 
 -- Public display bucket for restaurant menu photos.
