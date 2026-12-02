@@ -70,7 +70,9 @@ hr{border:0;border-top:1px solid #eee;margin:22px 0}
 <input id="itemName" placeholder="اسم الصنف" required>
 <textarea id="itemDescription" placeholder="وصف الصنف (اختياري)"></textarea>
 <input id="itemPrice" type="number" min="0" step="0.01" placeholder="السعر" required>
-<input id="itemImage" type="url" placeholder="رابط صورة الصنف (اختياري)">
+<label for="itemImageFile">صورة الصنف (اختياري)</label>
+<input id="itemImageFile" type="file" accept="image/jpeg,image/png,image/webp" capture="environment">
+<input id="itemImage" type="hidden">
 <select id="itemCategory" required>
 <option value="">اختر القسم</option>
 </select>
@@ -285,6 +287,15 @@ function renderItems() {
     name.textContent = item.name;
     box.appendChild(name);
 
+    if (item.image_url) {
+      const image = document.createElement("img");
+      image.src = item.image_url;
+      image.alt = item.name;
+      image.loading = "lazy";
+      image.style.cssText = "display:block;width:100%;max-width:220px;max-height:150px;object-fit:cover;border-radius:10px;margin:10px 0";
+      box.appendChild(image);
+    }
+
     const price = document.createElement("p");
     price.textContent = "السعر: " + item.price;
     box.appendChild(price);
@@ -387,6 +398,7 @@ function startEditItem(item) {
   $("itemDescription").value = item.description || "";
   $("itemPrice").value = item.price;
   $("itemImage").value = item.image_url || "";
+  $("itemImageFile").value = "";
   $("itemCategory").value = item.category_id || "";
   $("itemSaveButton").textContent = "حفظ التعديلات";
   $("cancelEditButton").hidden = false;
@@ -396,6 +408,7 @@ function startEditItem(item) {
 function resetItemForm() {
   editingItemId = null;
   $("itemForm").reset();
+  $("itemImageFile").value = "";
   $("itemSaveButton").textContent = "إضافة الصنف";
   $("cancelEditButton").hidden = true;
 }
@@ -414,13 +427,32 @@ $("itemForm").addEventListener("submit", async event => {
     return;
   }
 
+  let imageUrl = $("itemImage").value.trim() || null;
+  const imageFile = $("itemImageFile").files?.[0];
+  if (imageFile) {
+    if (!["image/jpeg", "image/png", "image/webp"].includes(imageFile.type) || imageFile.size > 5 * 1024 * 1024) {
+      message("اختر صورة JPG أو PNG أو WebP بحجم لا يتجاوز 5 ميجابايت.");
+      return;
+    }
+    const extension = imageFile.type === "image/png" ? "png" : imageFile.type === "image/webp" ? "webp" : "jpg";
+    const objectPath = selectedRestaurant + "/" + crypto.randomUUID() + "." + extension;
+    const {data: uploaded, error: uploadError} = await client.storage
+      .from("menu-images")
+      .upload(objectPath, imageFile, {cacheControl:"3600", upsert:false, contentType:imageFile.type});
+    if (uploadError) {
+      message("تعذر رفع الصورة: " + uploadError.message);
+      return;
+    }
+    imageUrl = client.storage.from("menu-images").getPublicUrl(uploaded.path).data.publicUrl;
+  }
+
   const payload = {
     restaurant_id: selectedRestaurant,
     category_id: categoryId,
     name,
     description: $("itemDescription").value.trim() || null,
     price,
-    image_url: $("itemImage").value.trim() || null
+    image_url: imageUrl
   };
 
   let result;
