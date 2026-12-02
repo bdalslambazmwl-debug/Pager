@@ -1,0 +1,144 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تفعيل حساب مالك المطعم - Pager</title>
+<style>
+*{box-sizing:border-box}
+body{
+margin:0;min-height:100vh;display:grid;place-items:center;
+padding:20px;background:#f3f4f6;font-family:Arial,sans-serif
+}
+.card{
+width:100%;max-width:420px;background:white;padding:28px;
+border-radius:16px;box-shadow:0 8px 30px #0001
+}
+h2{text-align:center;color:#222}
+p{text-align:center;line-height:1.8;color:#666}
+input,button{
+width:100%;padding:14px;margin-top:12px;
+border-radius:9px;font-size:16px
+}
+input{border:1px solid #ddd}
+button{border:0;background:#222;color:white;cursor:pointer}
+button:disabled{opacity:.6}
+</style>
+</head>
+<body>
+<main class="card">
+<h2>تفعيل حساب مالك المطعم</h2>
+<p id="description">جارٍ التحقق من رابط الدعوة...</p>
+
+<form id="passwordForm" hidden>
+<input id="password" type="password"
+placeholder="كلمة المرور الجديدة" minlength="8" required>
+<input id="confirmPassword" type="password"
+placeholder="تأكيد كلمة المرور" minlength="8" required>
+<button id="saveButton" type="submit">حفظ كلمة المرور</button>
+</form>
+
+<p id="message"></p>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE_URL = "https://vssbdzwvztgvwlxbsjym.supabase.co";
+const SUPABASE_KEY = "sb_publishable_4FxSwFKY44yRKerqxacjpQ_VwoOXLWD";
+
+const description = document.getElementById("description");
+const form = document.getElementById("passwordForm");
+const message = document.getElementById("message");
+const saveButton = document.getElementById("saveButton");
+
+let client;
+let shown = false;
+
+function showError(text) {
+  message.style.color = "#b42318";
+  message.textContent = text;
+}
+
+function showForm() {
+  if (shown) return;
+  shown = true;
+  description.textContent = "أنشئ كلمة مرور جديدة لحسابك.";
+  form.hidden = false;
+}
+
+async function initialize() {
+  if (!window.supabase) {
+    showError("تعذر تحميل مكتبة الاتصال. حدّث الصفحة.");
+    return;
+  }
+
+  client = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_KEY,
+    {
+      auth: {
+        detectSessionInUrl: true,
+        persistSession: true,
+        autoRefreshToken: true
+      }
+    }
+  );
+
+  client.auth.onAuthStateChange((event, session) => {
+    if (session) showForm();
+  });
+
+  const { data, error } = await client.auth.getSession();
+
+  if (error) {
+    showError("تعذر التحقق من الدعوة. اطلب دعوة جديدة.");
+    return;
+  }
+
+  if (data.session) {
+    showForm();
+  } else {
+    description.textContent =
+      "لم يتم العثور على جلسة. افتح رابط الدعوة المرسل إلى بريدك.";
+  }
+}
+
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+
+  const password = document.getElementById("password").value;
+  const confirm = document.getElementById("confirmPassword").value;
+
+  if (password.length < 8) {
+    showError("كلمة المرور يجب أن تكون 8 أحرف على الأقل.");
+    return;
+  }
+
+  if (password !== confirm) {
+    showError("كلمتا المرور غير متطابقتين.");
+    return;
+  }
+
+  saveButton.disabled = true;
+  saveButton.textContent = "جارٍ الحفظ...";
+
+  const { error } = await client.auth.updateUser({ password });
+
+  if (error) {
+    showError("تعذر حفظ كلمة المرور: " + error.message);
+    saveButton.disabled = false;
+    saveButton.textContent = "حفظ كلمة المرور";
+    return;
+  }
+
+  form.hidden = true;
+  description.textContent = "تم تفعيل حسابك بنجاح.";
+  message.style.color = "#16803c";
+  message.textContent = "تم حفظ كلمة المرور بنجاح.";
+});
+
+initialize();
+</script>
+</body>
+</html>
