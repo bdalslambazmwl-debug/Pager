@@ -556,6 +556,33 @@ async function loadBranchPerformanceReport() {
   summaryCard.append(summaryTitle,summaryCount,summaryCollected,summaryCancelled,summarySales);
   results.appendChild(summaryCard);
 
+  const comparisonCard = document.createElement("article");
+  comparisonCard.className = "category";
+  const comparisonTitle = document.createElement("strong");
+  comparisonTitle.textContent = "مقارنة مبيعات الفروع";
+  comparisonCard.appendChild(comparisonTitle);
+  const rankedBranches = branchRows
+    .map(branch => ({name: branch.name, sales: totals.get(branch.id).sales}))
+    .sort((a, b) => b.sales - a.sales);
+  if (rankedBranches.length) {
+    const topBranch = rankedBranches[0];
+    const topLine = document.createElement("p");
+    topLine.textContent = topBranch.sales > 0
+      ? "أعلى فرع مبيعًا: " + topBranch.name + " — " + topBranch.sales.toFixed(2) + " ر.س"
+      : "لا توجد مبيعات مستلمة خلال الفترة المحددة.";
+    comparisonCard.appendChild(topLine);
+    rankedBranches.forEach((branch, index) => {
+      const line = document.createElement("p");
+      line.textContent = (index + 1) + ". " + branch.name + ": " + branch.sales.toFixed(2) + " ر.س";
+      comparisonCard.appendChild(line);
+    });
+  } else {
+    const emptyLine = document.createElement("p");
+    emptyLine.textContent = "لا توجد فروع لعرض المقارنة.";
+    comparisonCard.appendChild(emptyLine);
+  }
+  results.appendChild(comparisonCard);
+
   branchRows.forEach(branch => {
     const data = totals.get(branch.id);
     branchReportExportRows.push({
