@@ -561,10 +561,49 @@ async function loadBranchPerformanceReport() {
   const comparisonTitle = document.createElement("strong");
   comparisonTitle.textContent = "مقارنة مبيعات الفروع";
   comparisonCard.appendChild(comparisonTitle);
+  const chartTitle = document.createElement("p");
+  chartTitle.textContent = "رسم بياني للمبيعات المستلمة";
+  chartTitle.style.marginTop = "14px";
+  comparisonCard.appendChild(chartTitle);
   const rankedBranches = branchRows
     .map(branch => ({name: branch.name, sales: totals.get(branch.id).sales}))
     .sort((a, b) => b.sales - a.sales);
   if (rankedBranches.length) {
+    const chart = document.createElement("div");
+    chart.setAttribute("role", "img");
+    chart.setAttribute("aria-label", "رسم بياني يقارن المبيعات المستلمة بين الفروع");
+    chart.style.display = "grid";
+    chart.style.gap = "12px";
+    chart.style.margin = "12px 0 18px";
+    const maxSales = Math.max(...rankedBranches.map(branch => branch.sales), 0);
+    rankedBranches.forEach(branch => {
+      const row = document.createElement("div");
+      row.style.display = "grid";
+      row.style.gridTemplateColumns = "minmax(75px, 30%) 1fr auto";
+      row.style.alignItems = "center";
+      row.style.gap = "8px";
+      const name = document.createElement("span");
+      name.textContent = branch.name;
+      name.style.fontSize = "13px";
+      const track = document.createElement("div");
+      track.style.height = "16px";
+      track.style.background = "var(--border-color, #e5e7eb)";
+      track.style.borderRadius = "8px";
+      track.style.overflow = "hidden";
+      const bar = document.createElement("div");
+      bar.style.height = "100%";
+      bar.style.width = (maxSales > 0 ? (branch.sales / maxSales * 100) : 0) + "%";
+      bar.style.background = "#b58a45";
+      bar.style.borderRadius = "8px";
+      track.appendChild(bar);
+      const amount = document.createElement("span");
+      amount.textContent = branch.sales.toFixed(2) + " ر.س";
+      amount.style.fontSize = "12px";
+      amount.style.whiteSpace = "nowrap";
+      row.append(name, track, amount);
+      chart.appendChild(row);
+    });
+    comparisonCard.appendChild(chart);
     const topBranch = rankedBranches[0];
     const topLine = document.createElement("p");
     topLine.textContent = topBranch.sales > 0
