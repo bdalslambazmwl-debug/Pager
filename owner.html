@@ -243,6 +243,8 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 <h3>سجل الطلبات السابقة</h3>
 <label for="historyDate">تاريخ الطلبات</label>
 <input id="historyDate" type="date">
+<label for="historyBranchSelect">متابعة طلبات الفرع</label>
+<select id="historyBranchSelect"><option value="">كل الفروع</option></select>
 <button id="loadHistoryButton" type="button">عرض الطلبات</button>
 <input id="historySearch" type="search" placeholder="بحث برقم الفاتورة أو رقم الطلب اليومي" aria-label="بحث في سجل الطلبات">
 <button id="exportHistoryButton" type="button" class="green" disabled>تصدير سجل الطلبات إلى Excel</button>
@@ -290,6 +292,25 @@ async function loadBranches() {
   }
   branches = data || [];
   renderBranches();
+  renderHistoryBranchSelect();
+}
+
+function renderHistoryBranchSelect() {
+  const select = $("historyBranchSelect");
+  if (!select) return;
+  const previous = select.value;
+  select.replaceChildren();
+  const all = document.createElement("option");
+  all.value = "";
+  all.textContent = "كل الفروع";
+  select.appendChild(all);
+  branches.forEach(branch => {
+    const option = document.createElement("option");
+    option.value = branch.id;
+    option.textContent = branch.name;
+    select.appendChild(option);
+  });
+  select.value = branches.some(branch => branch.id === previous) ? previous : "";
 }
 
 function renderBranches() {
@@ -471,10 +492,19 @@ async function loadOrderHistory() {
     return;
   }
 
+  const selectedHistoryBranch = $("historyBranchSelect").value;
+  const validBranchIds = selectedHistoryBranch
+    ? branchIds.filter(id => id === selectedHistoryBranch)
+    : branchIds;
+  if (!validBranchIds.length) {
+    status.textContent = "الفرع المحدد غير موجود ضمن فروع هذا المطعم.";
+    return;
+  }
+
   const {data: rows, error} = await client
     .from("orders")
     .select("id,number,invoice_number,status,total_amount,order_day,branch_id")
-    .in("branch_id", branchIds)
+    .in("branch_id", validBranchIds)
     .eq("order_day", date)
     .order("number", {ascending: false});
 
@@ -990,6 +1020,7 @@ $("restaurantSelect").addEventListener("change", async () => {
   $("exportHistoryButton").disabled = true;
   resetBranchForm();
   await loadBranches();
+  $("historyBranchSelect").value = "";
   await loadMenu();
 });
 
