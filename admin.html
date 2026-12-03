@@ -99,6 +99,35 @@
     </section>
 
     <section>
+      <h3>تسجيل دفعة اشتراك</h3>
+      <p class="help">يسجل هذا القسم الدفعات الفعلية فقط، ولا يغيّر مبلغ الاشتراك أو حالته.</p>
+      <select id="paymentRestaurant"></select>
+      <select id="paymentSubscription"><option value="">بدون ربط باشتراك محدد</option></select>
+      <input id="paymentAmount" type="number" min="0.01" step="0.01" placeholder="المبلغ المدفوع بالريال">
+      <label for="paymentDate">تاريخ الدفع</label>
+      <input id="paymentDate" type="date">
+      <select id="paymentMethod">
+        <option value="">طريقة الدفع (اختياري)</option>
+        <option value="تحويل بنكي">تحويل بنكي</option>
+        <option value="نقدًا">نقدًا</option>
+        <option value="بطاقة">بطاقة</option>
+        <option value="أخرى">أخرى</option>
+      </select>
+      <input id="paymentReference" placeholder="رقم العملية أو المرجع (اختياري)">
+      <select id="paymentStatus">
+        <option value="paid">مدفوعة</option>
+        <option value="pending">معلّقة</option>
+      </select>
+      <textarea id="paymentNotes" rows="2" placeholder="ملاحظات (اختياري)" style="box-sizing:border-box;width:100%;padding:12px;margin:7px 0;border:1px solid #ddd;border-radius:8px;font-size:16px"></textarea>
+      <button id="addPaymentBtn">حفظ الدفعة</button>
+    </section>
+
+    <section>
+      <h3>سجل المدفوعات</h3>
+      <div id="paymentsList"></div>
+    </section>
+
+    <section>
       <h3>المطاعم المسجلة</h3>
       <div id="restaurantsList"></div>
     </section>
@@ -127,6 +156,7 @@
   let restaurants = [];
 
   $("subscriptionStart").value = new Date().toLocaleDateString("en-CA");
+  $("paymentDate").value = new Date().toLocaleDateString("en-CA");
 
   async function verifyAdmin() {
     const { data: { session } } = await client.auth.getSession();
@@ -154,15 +184,16 @@
   async function loadData() {
     showMessage("جاري تحميل البيانات...");
 
-    const [r, b, s] = await Promise.all([
+    const [r, b, s, p] = await Promise.all([
       client.from("restaurants").select("id,name,slug,created_at").order("created_at", {ascending:false}),
       client.from("branches").select("id,restaurant_id,name"),
-      client.from("subscriptions").select("id,restaurant_id,plan_name,amount,status,starts_at,ends_at,created_at").order("created_at", {ascending:false})
+      client.from("subscriptions").select("id,restaurant_id,plan_name,amount,status,starts_at,ends_at,created_at").order("created_at", {ascending:false}),
+      client.from("subscription_payments").select("id,restaurant_id,subscription_id,amount,payment_date,payment_method,reference_number,notes,status,created_at").order("payment_date", {ascending:false})
     ]);
 
-    if (r.error || b.error || s.error) {
+    if (r.error || b.error || s.error || p.error) {
       showMessage("تعذر تحميل البيانات: " +
-        (r.error?.message || b.error?.message || s.error?.message), true);
+        (r.error?.message || b.error?.message || s.error?.message || p.error?.message), true);
       return;
     }
 
@@ -171,7 +202,7 @@
     $("branchCount").textContent = (b.data || []).length;
     $("subscriptionCount").textContent = (s.data || []).length;
 
-    ["branchRestaurant", "subscriptionRestaurant", "ownerRestaurant"].forEach(id => {
+    ["branchRestaurant", "subscriptionRestaurant", "ownerRestaurant", "paymentRestaurant"].forEach(id => {
       const select = $(id);
       select.replaceChildren();
 
@@ -182,6 +213,56 @@
         select.appendChild(option);
       });
     });
+
+    const paymentSubscription = $("paymentSubscription");
+    const selectedPaymentSubscription = paymentSubscription.value;
+    paymentSubscription.replaceChildren();
+    const noSubscription = document.createElement("option");
+    noSubscription.value = "";
+    noSubscription.textContent = "بدون ربط باشتراك محدد";
+    paymentSubscription.appendChild(noSubscription);
+    (s.data || []).forEach(sub => {
+      const restaurant = restaurants.find(item => item.id === sub.restaurant_id);
+      const option = document.createElement("option");
+      option.value = sub.id;
+      option.textContent = (restaurant?.name || "مطعم") + " — " + sub.plan_name;
+      paymentSubscription.appendChild(option);
+    });
+    if (selectedPaymentSubscription) paymentSubscription.value = selectedPaymentSubscription;
+
+    const paymentsList = $("paymentsList");
+    paymentsList.replaceChildren();
+    const paymentStatusNames = {paid:"مدفوعة", pending:"معلّقة", refunded:"مستردة", cancelled:"ملغاة"};
+    (p.data || []).forEach(payment => {
+      const restaurant = restaurants.find(item => item.id === payment.restaurant_id);
+      const sub = (s.data || []).find(item => item.id === payment.subscription_id);
+      const item = document.createElement("div");
+      item.className = "item";
+      const title = document.createElement("strong");
+      title.textContent = (restaurant?.name || "مطعم غير معروف") + (sub ? " — " + sub.plan_name : "");
+      item.appendChild(title);
+      const details = document.createElement("div");
+      details.className = "help";
+      details.textContent = Number(payment.amount).toFixed(2) + " ر.س | " +
+        (paymentStatusNames[payment.status] || payment.status) + " | " +
+        (payment.payment_date || "بدون تاريخ") +
+        (payment.payment_method ? " | " + payment.payment_method : "") +
+        (payment.reference_number ? " | المرجع: " + payment.reference_number : "");
+      item.appendChild(details);
+      if (payment.notes) {
+        const notes = document.createElement("div");
+        notes.className = "help";
+        notes.textContent = payment.notes;
+        item.appendChild(notes);
+      }
+      paymentsList.appendChild(item);
+    });
+    if (!(p.data || []).length) {
+      const emptyPayments = document.createElement("p");
+      emptyPayments.className = "help";
+      emptyPayments.textContent = "لا توجد مدفوعات مسجلة حتى الآن.";
+      paymentsList.appendChild(emptyPayments);
+    }
 
     const subscriptionsList = $("subscriptionsList");
     subscriptionsList.replaceChildren();
@@ -444,6 +525,40 @@
       showMessage("تم تجديد الاشتراك لمدة شهر.");
       await loadData();
     }
+  };
+
+  $("addPaymentBtn").onclick = async () => {
+    const restaurant_id = $("paymentRestaurant").value;
+    const subscription_id = $("paymentSubscription").value || null;
+    const amount = Number($("paymentAmount").value);
+    const payment_date = $("paymentDate").value;
+    const payment_method = $("paymentMethod").value || null;
+    const reference_number = $("paymentReference").value.trim() || null;
+    const notes = $("paymentNotes").value.trim() || null;
+    const status = $("paymentStatus").value;
+
+    if (!restaurant_id || !Number.isFinite(amount) || amount <= 0 || !payment_date) {
+      return showMessage("اختر المطعم وأدخل مبلغًا صحيحًا وتاريخ الدفع.", true);
+    }
+
+    const button = $("addPaymentBtn");
+    button.disabled = true;
+    button.textContent = "جاري حفظ الدفعة...";
+    const { error } = await client.from("subscription_payments").insert({
+      restaurant_id, subscription_id, amount, payment_date,
+      payment_method, reference_number, notes, status
+    });
+    button.disabled = false;
+    button.textContent = "حفظ الدفعة";
+    if (error) return showMessage("تعذر حفظ الدفعة: " + error.message, true);
+
+    $("paymentAmount").value = "";
+    $("paymentReference").value = "";
+    $("paymentNotes").value = "";
+    $("paymentMethod").value = "";
+    $("paymentStatus").value = "paid";
+    showMessage("تم تسجيل الدفعة بنجاح.");
+    await loadData();
   };
 
   $("addSubscriptionBtn").onclick = async () => {
