@@ -239,6 +239,19 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 <h3>أصناف القائمة</h3>
 <div id="items"></div>
 
+
+<hr>
+<h3>تقرير أداء الفروع</h3>
+<section class="restaurant" id="branchPerformanceReport">
+  <label for="reportStartDate">من تاريخ</label>
+  <input id="reportStartDate" type="date">
+  <label for="reportEndDate">إلى تاريخ</label>
+  <input id="reportEndDate" type="date">
+  <button id="loadBranchReportButton" type="button" class="green">عرض تقرير الفروع</button>
+  <div id="branchReportMessage" class="empty-state" style="margin-top:12px">اختر الفترة ثم اضغط عرض تقرير الفروع.</div>
+  <div id="branchReportResults"></div>
+</section>
+
 <hr>
 <h3>سجل الطلبات السابقة</h3>
 <label for="historyDate">تاريخ الطلبات</label>
@@ -460,6 +473,79 @@ function riyadhDateString() {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Riyadh", year: "numeric", month: "2-digit", day: "2-digit"
   }).format(new Date());
+}
+
+async function loadBranchPerformanceReport() {
+  const start = $("reportStartDate").value;
+  const end = $("reportEndDate").value;
+  const messageBox = $("branchReportMessage");
+  const results = $("branchReportResults");
+  results.replaceChildren();
+  if (!start || !end) {
+    messageBox.textContent = "اختر تاريخ البداية والنهاية.";
+    return;
+  }
+  if (start > end) {
+    messageBox.textContent = "تاريخ البداية يجب أن يكون قبل تاريخ النهاية أو مساويًا له.";
+    return;
+  }
+  messageBox.textContent = "جارٍ إعداد التقرير...";
+  const {data: branchRows, error: branchError} = await client
+    .from("branches")
+    .select("id,name")
+    .eq("restaurant_id", selectedRestaurant)
+    .order("created_at");
+  if (branchError) {
+    messageBox.textContent = "تعذر تحميل الفروع: " + branchError.message;
+    return;
+  }
+  if (!branchRows || !branchRows.length) {
+    messageBox.textContent = "لا توجد فروع لهذا المطعم.";
+    return;
+  }
+  const ids = branchRows.map(branch => branch.id);
+  const {data: orders, error} = await client
+    .from("orders")
+    .select("branch_id,status,total_amount")
+    .in("branch_id", ids)
+    .gte("order_day", start)
+    .lte("order_day", end);
+  if (error) {
+    messageBox.textContent = "تعذر تحميل بيانات التقرير: " + error.message;
+    return;
+  }
+  const totals = new Map(branchRows.map(branch => [branch.id, {
+    count: 0, collected: 0, cancelled: 0, sales: 0
+  }]));
+  (orders || []).forEach(order => {
+    const item = totals.get(order.branch_id);
+    if (!item) return;
+    item.count++;
+    if (order.status === "collected") {
+      item.collected++;
+      item.sales += Number(order.total_amount || 0);
+    }
+    if (order.status === "cancelled") item.cancelled++;
+  });
+  branchRows.forEach(branch => {
+    const data = totals.get(branch.id);
+    const card = document.createElement("article");
+    card.className = "category";
+    const title = document.createElement("strong");
+    title.textContent = branch.name;
+    const count = document.createElement("p");
+    count.textContent = "إجمالي الطلبات: " + data.count;
+    const collected = document.createElement("p");
+    collected.textContent = "الطلبات المستلمة: " + data.collected;
+    const cancelled = document.createElement("p");
+    cancelled.textContent = "الطلبات الملغاة: " + data.cancelled;
+    const sales = document.createElement("p");
+    sales.textContent = "المبيعات المستلمة: " + data.sales.toFixed(2) + " ر.س";
+    card.append(title, count, collected, cancelled, sales);
+    results.appendChild(card);
+  });
+  messageBox.textContent = "تم إعداد التقرير للفترة من " + start + " إلى " + end +
+    " — عدد الطلبات الكلي: " + (orders || []).length;
 }
 
 async function loadOrderHistory() {
@@ -1023,6 +1109,10 @@ $("restaurantSelect").addEventListener("change", async () => {
   $("historyBranchSelect").value = "";
   await loadMenu();
 });
+
+$("reportStartDate").value = riyadhDateString();
+$("reportEndDate").value = riyadhDateString();
+$("loadBranchReportButton").addEventListener("click", loadBranchPerformanceReport);
 
 $("historyDate").value = riyadhDateString();
 $("loadHistoryButton").addEventListener("click", loadOrderHistory);
