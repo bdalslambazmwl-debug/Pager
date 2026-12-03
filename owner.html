@@ -42,6 +42,59 @@ button.secondary{background:#f0eee9;color:#4e5663;border-color:#e5e0d7;box-shado
 hr{border:0;border-top:1px solid var(--line);margin:25px 0}
 #logoutButton{margin-top:12px}
 @media(max-width:480px){body{padding:10px 9px 28px}.card{margin:8px auto;padding:17px 14px;border-radius:19px}.card:before{font-size:10px;letter-spacing:1.5px}h3{font-size:17px;margin-top:23px}.actions button{min-width:100%}.item,.category{padding:13px}}
+
+/* Premium owner dashboard */
+body{background:#f3f4f6;padding:18px 12px 42px}
+.card{max-width:1040px;padding:0 0 28px;border:0;border-radius:26px;overflow:hidden;box-shadow:0 18px 60px #15223812}
+.card:before{display:none}
+h2{padding:34px 28px 22px;margin:0;text-align:right;color:#fff;background:linear-gradient(120deg,#17243a,#263b59 68%,#9c7844);font-size:28px}
+#description{margin:0;padding:12px 28px 18px;background:#fff;text-align:right}
+#message{margin:0 24px;padding:10px 14px}
+#dashboard{padding:0 26px}
+#dashboard>h3{margin:28px 0 14px;border:0;border-right:4px solid #b58b4c;padding:2px 12px 2px 0;font-size:20px}
+#restaurantSelect{max-width:440px;padding:14px 16px;border-radius:14px}
+#categoryForm,#itemForm{background:#fff;border:1px solid #e8eaf0;border-radius:18px;padding:18px}
+input,select,textarea{border-radius:12px;padding:13px 14px}
+button{border-radius:12px;padding:13px 16px}
+.items-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:18px;margin-top:14px}
+.product-card{padding:0;margin:0;overflow:hidden;border:1px solid #e8eaf0;border-radius:19px;box-shadow:0 7px 24px #18212f0b;transition:transform .18s,box-shadow .18s}
+.product-card:hover{transform:translateY(-3px);box-shadow:0 13px 30px #18212f15}
+.product-media{height:190px;position:relative;background:#f0eee9;overflow:hidden}
+.product-media img{width:100%;height:100%;max-width:none;max-height:none;object-fit:cover;display:block;margin:0;border:0;border-radius:0}
+.image-placeholder{height:100%;display:grid;place-items:center;color:#a1a7b1;font-size:14px;background:linear-gradient(135deg,#f3f1ed,#e8e5df)}
+.availability{position:absolute;top:12px;right:12px;border-radius:30px;padding:6px 11px;font-size:12px;font-weight:700;box-shadow:0 2px 8px #00000012}
+.available{background:#e6f5ed;color:#18794e}
+.unavailable{background:#fff0ed;color:#b42318}
+.product-details{padding:16px}
+.product-title{font-size:18px;line-height:1.4;display:block;margin-bottom:7px}
+.product-price{font-size:18px;font-weight:800;color:#9a7138;margin-bottom:9px}
+.product-description{font-size:13px;color:#697386;margin:0 0 10px;line-height:1.6;min-height:20px}
+.product-category{display:inline-block;background:#f4f1eb;color:#766044;border-radius:20px;padding:5px 10px;font-size:12px}
+.product-actions{display:flex;gap:8px;margin-top:15px}
+.product-actions button{min-width:0;flex:1;padding:10px 8px;font-size:13px;margin:0}
+.category{background:#fff;border-color:#e8eaf0;border-radius:16px;padding:16px}
+.category .actions button{margin:0}
+.empty-state{grid-column:1/-1;padding:28px;text-align:center;border:1px dashed #d7dbe2;border-radius:16px;color:#778091;background:#fafbfc}
+hr{border-color:#eceef2;margin:24px 0}
+#logoutButton{max-width:220px}
+@media(max-width:600px){
+ body{padding:8px 7px 28px}
+ .card{margin:0;border-radius:19px}
+ h2{padding:25px 18px 17px;font-size:23px}
+ #description{padding:10px 18px 15px}
+ #message{margin:0 12px}
+ #dashboard{padding:0 13px}
+ #dashboard>h3{font-size:18px;margin-top:24px}
+ .items-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .product-media{height:138px}
+ .product-details{padding:11px}
+ .product-title{font-size:15px}
+ .product-price{font-size:15px}
+ .product-description{font-size:12px}
+ .product-actions{flex-direction:column;gap:6px}
+ .product-actions button{width:100%;font-size:12px}
+}
+@media(max-width:360px){.items-grid{grid-template-columns:1fr}.product-media{height:180px}}
 </style>
 </head>
 <body>
@@ -288,64 +341,85 @@ function renderCategorySelect() {
 function renderItems() {
   const container = $("items");
   container.replaceChildren();
+  container.className = "items-grid";
 
   if (!items.length) {
-    container.textContent = "لا توجد أصناف حتى الآن.";
+    const empty = document.createElement("div");
+    empty.className = "empty-state";
+    empty.textContent = "لا توجد أصناف حتى الآن. أضيفي أول صنف من النموذج أعلاه.";
+    container.appendChild(empty);
     return;
   }
 
   items.forEach(item => {
-    const box = document.createElement("div");
-    box.className = "item";
+    const box = document.createElement("article");
+    box.className = "item product-card";
 
-    const name = document.createElement("strong");
-    name.textContent = item.name;
-    box.appendChild(name);
-
+    const media = document.createElement("div");
+    media.className = "product-media";
     if (item.image_url) {
       const image = document.createElement("img");
       image.src = item.image_url;
       image.alt = item.name;
       image.loading = "lazy";
-      image.style.cssText = "display:block;width:100%;max-width:220px;max-height:150px;object-fit:cover;border-radius:10px;margin:10px 0";
-      box.appendChild(image);
+      media.appendChild(image);
+    } else {
+      const placeholder = document.createElement("div");
+      placeholder.className = "image-placeholder";
+      placeholder.textContent = "صورة الصنف";
+      media.appendChild(placeholder);
+    }
+    const availability = document.createElement("span");
+    availability.className = item.is_available ? "availability available" : "availability unavailable";
+    availability.textContent = item.is_available ? "متاح للطلب" : "متوقف";
+    media.appendChild(availability);
+    box.appendChild(media);
+
+    const details = document.createElement("div");
+    details.className = "product-details";
+    const title = document.createElement("strong");
+    title.className = "product-title";
+    title.textContent = item.name;
+    details.appendChild(title);
+
+    const price = document.createElement("div");
+    price.className = "product-price";
+    price.textContent = Number(item.price).toLocaleString("ar-SA", {minimumFractionDigits:2, maximumFractionDigits:2}) + " ر.س";
+    details.appendChild(price);
+
+    if (item.description) {
+      const description = document.createElement("p");
+      description.className = "product-description";
+      description.textContent = item.description;
+      details.appendChild(description);
     }
 
-    const price = document.createElement("p");
-    price.textContent = "السعر: " + item.price;
-    box.appendChild(price);
-
-    const description = document.createElement("p");
-    description.textContent = item.description || "لا يوجد وصف";
-    box.appendChild(description);
-
     const category = categories.find(c => c.id === item.category_id);
-    const categoryName = document.createElement("small");
-    categoryName.textContent = "القسم: " + (category?.name || "غير محدد");
-    box.appendChild(categoryName);
-
-    const status = document.createElement("p");
-    status.textContent = item.is_available ? "الصنف متاح" : "الصنف غير متاح";
-    box.appendChild(status);
+    const categoryName = document.createElement("span");
+    categoryName.className = "product-category";
+    categoryName.textContent = category?.name || "غير محدد";
+    details.appendChild(categoryName);
 
     const actions = document.createElement("div");
-    actions.className = "actions";
-
+    actions.className = "actions product-actions";
     const edit = document.createElement("button");
+    edit.type = "button";
     edit.textContent = "تعديل الصنف";
     edit.className = "secondary";
     edit.onclick = () => startEditItem(item);
 
     const toggle = document.createElement("button");
+    toggle.type = "button";
     toggle.textContent = item.is_available ? "إيقاف الصنف" : "إتاحة الصنف";
+    toggle.className = item.is_available ? "red" : "green";
     toggle.onclick = () => toggleItem(item);
 
     actions.append(edit, toggle);
-    box.appendChild(actions);
+    details.appendChild(actions);
+    box.appendChild(details);
     container.appendChild(box);
   });
 }
-
 async function editCategory(category) {
   const newName = prompt("اكتب اسم القسم الجديد:", category.name);
   if (newName === null) return;
