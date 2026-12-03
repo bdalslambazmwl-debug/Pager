@@ -355,8 +355,9 @@ $("branchForm").addEventListener("submit", async event => {
     message("تعذر حفظ الفرع: " + result.error.message);
     return;
   }
+  const wasEditing = Boolean(editingBranchId);
   resetBranchForm();
-  message(editingBranchId ? "تم تعديل اسم الفرع." : "تمت إضافة الفرع بنجاح.", true);
+  message(wasEditing ? "تم تعديل اسم الفرع." : "تمت إضافة الفرع بنجاح.", true);
   await loadBranches();
 });
 
