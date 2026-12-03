@@ -18,7 +18,7 @@ button{font:inherit;font-weight:700;border:0;border-radius:10px;padding:14px 22p
 </style>
 </head>
 <body>
-<div>رقم طلبك</div>
+<div>رقم فاتورتك</div>
 <div id="n">-</div>
 <div id="s">جاري التحميل</div>
 <button id="snd">فعّل التنبيه الصوتي</button>
@@ -45,7 +45,7 @@ $('snd').onclick=()=>{
 };
 function render(o){
   if(!o){document.body.className='gone';$('n').textContent='-';$('s').textContent='لم نجد هذا الطلب. تأكد من الرمز.';return}
-  document.body.className=o.status;$('n').textContent=o.number;
+  document.body.className=o.status;$('n').textContent=o.invoice_number||'—';
   const m={preparing:'جاري تحضير طلبك',ready:'طلبك جاهز، تفضّل بالاستلام',collected:'تم استلام الطلب، شكراً لك',cancelled:'تم إلغاء الطلب'};
   $('s').textContent=m[o.status]||'';
   if(o.status==='ready'&&last!=='ready')alertMe();
@@ -53,7 +53,7 @@ function render(o){
 }
 async function poll(){
   try{
-    const r=await fetch(U+'/rest/v1/rpc/order_status_by_token',{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify({t})});
+    const r=await fetch(U+'/rest/v1/rpc/customer_invoice_status_by_token',{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify({t})});
     const d=await r.json();render(Array.isArray(d)?(d[0]||null):d);
   }catch(e){}
 }
