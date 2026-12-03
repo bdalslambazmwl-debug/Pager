@@ -25,26 +25,30 @@ button{font:inherit;font-weight:700;border:0;border-radius:10px;padding:14px 22p
 <script>
 const U=CFG.url,K=CFG.key,$=i=>document.getElementById(i);
 const t=new URLSearchParams(location.search).get('t');
-let ac=null,last='',cnt=0,at=0;
-function ctx(){if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();ac.resume();return ac}
+let ac=null,last='',soundEnabled=false;
+function ctx(){if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();return ac}
 function alertMe(){
+  if(!soundEnabled||!ac)return;
   try{
-    const c=ctx();
-    [880,1100,880,1100,880].forEach((f,i)=>{const o=c.createOscillator(),g=c.createGain();o.frequency.value=f;o.connect(g);g.connect(c.destination);g.gain.value=.5;o.start(c.currentTime+i*.3);o.stop(c.currentTime+i*.3+.2)});
-    navigator.vibrate&&navigator.vibrate([300,150,300,150,300]);
+    for(let i=0;i<3;i++){
+      const o=ac.createOscillator(),g=ac.createGain();
+      o.frequency.value=880;g.gain.value=.22;o.connect(g);g.connect(ac.destination);
+      const start=ac.currentTime+i*.45;o.start(start);o.stop(start+.2);
+    }
+    navigator.vibrate&&navigator.vibrate([200,120,200,120,200]);
   }catch(e){}
 }
-$('snd').onclick=()=>{ctx();alertMe();$('snd').textContent='التنبيه الصوتي مفعّل'};
-['pointerdown','touchstart'].forEach(e=>addEventListener(e,()=>{try{ctx()}catch(x){}},{passive:true}));
+$('snd').onclick=()=>{
+  soundEnabled=!soundEnabled;
+  if(soundEnabled){try{ctx();$('snd').textContent='إيقاف التنبيه الصوتي'}catch(e){soundEnabled=false;$('snd').textContent='تعذر تفعيل الصوت'}}
+  else $('snd').textContent='فعّل التنبيه الصوتي';
+};
 function render(o){
   if(!o){document.body.className='gone';$('n').textContent='-';$('s').textContent='لم نجد هذا الطلب. تأكد من الرمز.';return}
   document.body.className=o.status;$('n').textContent=o.number;
   const m={preparing:'جاري تحضير طلبك',ready:'طلبك جاهز، تفضّل بالاستلام',collected:'تم استلام الطلب، شكراً لك',cancelled:'تم إلغاء الطلب'};
   $('s').textContent=m[o.status]||'';
-  if(o.status==='ready'){
-    if(last!=='ready'){alertMe();at=Date.now();cnt=0}
-    else if(cnt<3&&Date.now()-at>120000){alertMe();at=Date.now();cnt++}
-  }
+  if(o.status==='ready'&&last!=='ready')alertMe();
   last=o.status;
 }
 async function poll(){
