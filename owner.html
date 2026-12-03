@@ -534,6 +534,28 @@ async function loadBranchPerformanceReport() {
     }
     if (order.status === "cancelled") item.cancelled++;
   });
+  const restaurantTotal = {count:0,collected:0,cancelled:0,sales:0};
+  totals.forEach(data => {
+    restaurantTotal.count += data.count;
+    restaurantTotal.collected += data.collected;
+    restaurantTotal.cancelled += data.cancelled;
+    restaurantTotal.sales += data.sales;
+  });
+  const summaryCard = document.createElement("article");
+  summaryCard.className = "category";
+  const summaryTitle = document.createElement("strong");
+  summaryTitle.textContent = "ملخص إجمالي المطعم — جميع الفروع";
+  const summaryCount = document.createElement("p");
+  summaryCount.textContent = "إجمالي الطلبات: " + restaurantTotal.count;
+  const summaryCollected = document.createElement("p");
+  summaryCollected.textContent = "الطلبات المستلمة: " + restaurantTotal.collected;
+  const summaryCancelled = document.createElement("p");
+  summaryCancelled.textContent = "الطلبات الملغاة: " + restaurantTotal.cancelled;
+  const summarySales = document.createElement("p");
+  summarySales.textContent = "إجمالي المبيعات المستلمة: " + restaurantTotal.sales.toFixed(2) + " ر.س";
+  summaryCard.append(summaryTitle,summaryCount,summaryCollected,summaryCancelled,summarySales);
+  results.appendChild(summaryCard);
+
   branchRows.forEach(branch => {
     const data = totals.get(branch.id);
     branchReportExportRows.push({
