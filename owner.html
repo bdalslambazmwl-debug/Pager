@@ -257,6 +257,25 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 </section>
 
 <hr>
+<h3>التقرير اليومي والشهري للمبيعات</h3>
+<section class="restaurant" id="salesPeriodReport">
+  <label for="salesPeriodType">نوع التقرير</label>
+  <select id="salesPeriodType">
+    <option value="daily">يومي</option>
+    <option value="monthly">شهري</option>
+  </select>
+  <label for="salesReportDate">تاريخ التقرير اليومي</label>
+  <input id="salesReportDate" type="date">
+  <label for="salesReportMonth">شهر التقرير</label>
+  <input id="salesReportMonth" type="month">
+  <label for="salesReportBranch">الفرع</label>
+  <select id="salesReportBranch"><option value="">جميع الفروع</option></select>
+  <button id="loadSalesPeriodReportButton" type="button" class="green">عرض التقرير</button>
+  <div id="salesPeriodReportMessage" class="empty-state" style="margin-top:12px">اختر نوع التقرير والفترة ثم اضغط عرض التقرير.</div>
+  <div id="salesPeriodReportResults"></div>
+</section>
+
+<hr>
 <h3>سجل الطلبات السابقة</h3>
 <label for="historyDate">تاريخ الطلبات</label>
 <input id="historyDate" type="date">
@@ -311,6 +330,7 @@ async function loadBranches() {
   branches = data || [];
   renderBranches();
   renderHistoryBranchSelect();
+  renderSalesReportBranchSelect();
 }
 
 function renderHistoryBranchSelect() {
@@ -649,6 +669,107 @@ async function loadBranchPerformanceReport() {
   messageBox.textContent = "تم إعداد التقرير للفترة من " + start + " إلى " + end +
     " — عدد الطلبات الكلي: " + (orders || []).length;
   $("exportBranchReportButton").disabled = branchReportExportRows.length === 0;
+}
+
+function renderSalesReportBranchSelect() {
+  const select = $("salesReportBranch");
+  if (!select) return;
+  const previous = select.value;
+  select.replaceChildren();
+  const all = document.createElement("option");
+  all.value = "";
+  all.textContent = "جميع الفروع";
+  select.appendChild(all);
+  branches.forEach(branch => {
+    const option = document.createElement("option");
+    option.value = branch.id;
+    option.textContent = branch.name;
+    select.appendChild(option);
+  });
+  select.value = branches.some(branch => branch.id === previous) ? previous : "";
+}
+
+async function loadSalesPeriodReport() {
+  const type = $("salesPeriodType").value;
+  const dateValue = $("salesReportDate").value;
+  const monthValue = $("salesReportMonth").value;
+  const branchId = $("salesReportBranch").value;
+  const messageBox = $("salesPeriodReportMessage");
+  const results = $("salesPeriodReportResults");
+  results.replaceChildren();
+
+  let start, end, periodLabel;
+  if (type === "daily") {
+    if (!dateValue) {
+      messageBox.textContent = "اختر تاريخ التقرير اليومي.";
+      return;
+    }
+    start = dateValue;
+    end = dateValue;
+    periodLabel = "اليوم " + dateValue;
+  } else {
+    if (!monthValue) {
+      messageBox.textContent = "اختر شهر التقرير.";
+      return;
+    }
+    const parts = monthValue.split("-");
+    const year = Number(parts[0]);
+    const month = Number(parts[1]);
+    const lastDay = new Date(year, month, 0).getDate();
+    start = monthValue + "-01";
+    end = monthValue + "-" + String(lastDay).padStart(2, "0");
+    periodLabel = "الشهر " + monthValue;
+  }
+
+  messageBox.textContent = "جارٍ إعداد التقرير...";
+  const branchRows = branches || [];
+  if (!branchRows.length) {
+    messageBox.textContent = "لا توجد فروع لهذا المطعم.";
+    return;
+  }
+  const selectedBranches = branchId
+    ? branchRows.filter(branch => branch.id === branchId)
+    : branchRows;
+  const ids = selectedBranches.map(branch => branch.id);
+  const {data: orders, error} = await client
+    .from("orders")
+    .select("branch_id,order_day,status,total_amount")
+    .in("branch_id", ids)
+    .gte("order_day", start)
+    .lte("order_day", end);
+  if (error) {
+    messageBox.textContent = "تعذر تحميل التقرير: " + error.message;
+    return;
+  }
+
+  const totals = {count:0,collected:0,cancelled:0,sales:0};
+  (orders || []).forEach(order => {
+    totals.count++;
+    if (order.status === "collected") {
+      totals.collected++;
+      totals.sales += Number(order.total_amount || 0);
+    }
+    if (order.status === "cancelled") totals.cancelled++;
+  });
+
+  const card = document.createElement("article");
+  card.className = "category";
+  const title = document.createElement("strong");
+  title.textContent = (type === "daily" ? "التقرير اليومي — " : "التقرير الشهري — ") +
+    (branchId ? selectedBranches[0].name : "جميع الفروع");
+  const period = document.createElement("p");
+  period.textContent = periodLabel + " (" + start + " إلى " + end + ")";
+  const count = document.createElement("p");
+  count.textContent = "إجمالي الطلبات: " + totals.count;
+  const collected = document.createElement("p");
+  collected.textContent = "الطلبات المستلمة: " + totals.collected;
+  const cancelled = document.createElement("p");
+  cancelled.textContent = "الطلبات الملغاة: " + totals.cancelled;
+  const sales = document.createElement("p");
+  sales.textContent = "المبيعات المستلمة: " + totals.sales.toFixed(2) + " ر.س";
+  card.append(title, period, count, collected, cancelled, sales);
+  results.appendChild(card);
+  messageBox.textContent = "تم إعداد التقرير بنجاح.";
 }
 
 async function loadOrderHistory() {
@@ -1237,6 +1358,17 @@ $("exportBranchReportButton").addEventListener("click", () => {
 });
 
 $("historyDate").value = riyadhDateString();
+$("salesReportDate").value = riyadhDateString();
+$("salesReportMonth").value = riyadhDateString().slice(0, 7);
+$("salesPeriodType").addEventListener("change", () => {
+  const daily = $("salesPeriodType").value === "daily";
+  $("salesReportDate").hidden = !daily;
+  $("salesReportMonth").hidden = daily;
+  $("salesPeriodReportMessage").textContent = "اختر الفترة ثم اضغط عرض التقرير.";
+  $("salesPeriodReportResults").replaceChildren();
+});
+$("salesReportMonth").hidden = true;
+$("loadSalesPeriodReportButton").addEventListener("click", loadSalesPeriodReport);
 $("loadHistoryButton").addEventListener("click", loadOrderHistory);
 $("exportHistoryButton").addEventListener("click", () => {
   if (!historyRows.length) {
