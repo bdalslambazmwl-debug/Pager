@@ -119,7 +119,7 @@
         <option value="pending">معلّقة</option>
       </select>
       <textarea id="paymentNotes" rows="2" placeholder="ملاحظات (اختياري)" style="box-sizing:border-box;width:100%;padding:12px;margin:7px 0;border:1px solid #ddd;border-radius:8px;font-size:16px"></textarea>
-      <button id="addPaymentBtn">حفظ الدفعة</button>
+      <button id="addPaymentBtn">حفظ الدفعة</button>\n      <button id="previewPaymentBtn" type="button" class="secondary">معاينة شكل الإيصال (تجريبي)</button>
     </section>
 
     <section>
@@ -184,6 +184,16 @@
   const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, ch =>
     ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch])
   );
+
+  function previewPaymentReceipt() {
+    const popup = window.open("", "_blank");
+    if (!popup) {
+      showMessage("اسمح بفتح النوافذ المنبثقة لمعاينة الإيصال.", true);
+      return;
+    }
+    popup.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>معاينة إيصال Pager</title><style>body{font-family:Arial,sans-serif;color:#222;margin:24px;line-height:1.8}.sheet{max-width:700px;margin:auto;border:1px solid #ddd;border-radius:12px;padding:26px}.notice{background:#fff3cd;color:#765400;border:1px solid #f0d98a;border-radius:8px;padding:12px;font-weight:bold}h1{color:#17212b}.muted{color:#666}.amount{font-size:26px;font-weight:bold;margin:18px 0}table{width:100%;border-collapse:collapse}td{padding:10px;border-bottom:1px solid #eee}td:first-child{color:#666;width:38%}.print{margin-top:22px;padding:12px 22px;background:#17212b;color:white;border:0;border-radius:8px;font-size:16px}@media print{.print{display:none}.sheet{border:0}}</style></head><body><div class="sheet"><div class="notice">معاينة تجريبية فقط — غير صالحة كإثبات دفع أو فاتورة</div><h1>Pager</h1><h2>نموذج إيصال استلام دفعة اشتراك</h2><p class="muted">رقم الإيصال: معاينة</p><div class="amount">— ر.س</div><table><tr><td>المطعم</td><td>اسم المطعم</td></tr><tr><td>الاشتراك</td><td>نوع الاشتراك</td></tr><tr><td>تاريخ الدفع</td><td>—</td></tr><tr><td>الحالة</td><td>—</td></tr><tr><td>طريقة الدفع</td><td>—</td></tr><tr><td>رقم المرجع</td><td>—</td></tr><tr><td>ملاحظات</td><td>—</td></tr></table><p class="muted">هذا نموذج للمعاينة فقط. الإيصال الفعلي لا يظهر إلا بعد تسجيل دفعة حقيقية.</p><button class="print" onclick="window.print()">طباعة النموذج</button></div></body></html>`);
+    popup.document.close();
+  }
 
   function printPaymentReceipt(payment, restaurant, subscription) {
     const receiptNo = "PG-" + payment.id.replace(/-/g, "").slice(0, 10).toUpperCase();
@@ -544,7 +554,7 @@
     }
   };
 
-  $("addPaymentBtn").onclick = async () => {
+  $("previewPaymentBtn").onclick = previewPaymentReceipt;\n\n  $("addPaymentBtn").onclick = async () => {
     const restaurant_id = $("paymentRestaurant").value;
     const subscription_id = $("paymentSubscription").value || null;
     const amount = Number($("paymentAmount").value);
