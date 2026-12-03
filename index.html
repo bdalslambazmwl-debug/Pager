@@ -47,13 +47,15 @@ header button{width:auto;margin:0;padding:8px 14px}
 </section>
 <section id="app" class="hide">
   <header><div><strong id="rn"></strong><br><small id="bn"></small></div><button id="out">خروج</button></header>
+  <label for="branchSelect">اختر الفرع</label>
+  <select id="branchSelect" style="font:inherit;border:1px solid var(--line);border-radius:10px;padding:14px;width:100%;margin-top:10px;background:#fff"></select>
   <div id="list"></div>
 </section>
 </main>
 <div id="m" class="hide"><div><span>رقم الطلب</span><b id="mn"></b><span id="mq"></span><small id="ml"></small><button id="mc" class="p">إغلاق</button></div></div>
 <script>
 const U=CFG.url,K=CFG.key,$=i=>document.getElementById(i);
-let S=JSON.parse(localStorage.getItem('sess')||'null'),ctx=null,tm=null,orders=[];
+let S=JSON.parse(localStorage.getItem('sess')||'null'),ctx=null,tm=null,orders=[],branchList=[];
 const show=v=>{$('login').classList.toggle('hide',v!=='login');$('app').classList.toggle('hide',v!=='app')};
 async function tok(g,d){
   const r=await fetch(U+'/auth/v1/token?grant_type='+g,{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify(d)});
@@ -74,13 +76,22 @@ async function start(){
   try{
     const st=await api('/rest/v1/staff?select=restaurant_id,restaurants(name)&limit=1');
     if(!st.length)throw new Error('هذا الحساب غير مربوط بمطعم');
-    const b=await api('/rest/v1/branches?select=id,name&restaurant_id=eq.'+st[0].restaurant_id+'&limit=1');
-    if(!b.length)throw new Error('لا يوجد فرع لهذا المطعم');
-    ctx={rid:st[0].restaurant_id,bid:b[0].id};
-    $('rn').textContent=st[0].restaurants.name;$('bn').textContent=b[0].name;
+    branchList=await api('/rest/v1/branches?select=id,name&restaurant_id=eq.'+st[0].restaurant_id+'&order=created_at.asc');
+    if(!branchList.length)throw new Error('لا يوجد فرع لهذا المطعم');
+    ctx={rid:st[0].restaurant_id,bid:branchList[0].id};
+    $('rn').textContent=st[0].restaurants.name;
+    $('branchSelect').innerHTML=branchList.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join('');
+    $('branchSelect').value=ctx.bid;$('bn').textContent=branchList[0].name;
     show('app');load();clearInterval(tm);tm=setInterval(load,4000);
   }catch(e){$('err').textContent=e.message;show('login')}
 }
+$('branchSelect').onchange=()=>{
+  const selected=branchList.find(x=>x.id===$('branchSelect').value);
+  if(!selected)return;
+  ctx.bid=selected.id;$('bn').textContent=selected.name;
+  orders=[];$('list').innerHTML='<p class="empty">جاري تحميل طلبات هذا الفرع...</p>';
+  load();
+};
 async function load(){
   try{
     orders=await api('/rest/v1/orders?select=id,number,token,status,total_amount&branch_id=eq.'+ctx.bid+'&status=in.(preparing,ready)&order=number.desc');
