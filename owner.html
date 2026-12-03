@@ -195,6 +195,8 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 <section id="dashboard" hidden>
 <h3>مطاعمي</h3>
 <select id="restaurantSelect"></select>
+<h3>رابط تقييم المطعم على Google</h3>
+<section class="restaurant"><label for="googleReviewUrl">رابط صفحة التقييم الخاصة بمطعمك</label><input id="googleReviewUrl" type="url" inputmode="url" placeholder="https://..."><button id="saveGoogleReviewUrl" type="button" class="green">حفظ رابط التقييم</button></section>
 
 <hr>
 
@@ -308,7 +310,7 @@ async function loadDashboard() {
 
   const {data, error} = await client
     .from("restaurants")
-    .select("id,name,slug")
+    .select("id,name,slug,google_review_url")
     .in("id", ids);
 
   if (error) {
@@ -328,6 +330,7 @@ async function loadDashboard() {
 
   selectedRestaurant = restaurants[0].id;
   $("restaurantSelect").value = selectedRestaurant;
+  $("googleReviewUrl").value = restaurants[0].google_review_url || "";
 
   $("description").textContent = "تم تسجيل الدخول بنجاح.";
   await loadMenu();
@@ -860,8 +863,25 @@ $("sendRecoveryButton").addEventListener("click", async () => {
   message("تم إرسال رابط التعيين إلى بريدك.", true);
 });
 
+$("saveGoogleReviewUrl").addEventListener("click", async () => {
+  const raw = $("googleReviewUrl").value.trim();
+  let normalized = null;
+  if (raw) {
+    try { const parsed = new URL(raw); if (parsed.protocol !== "https:") throw new Error(); normalized = parsed.href; }
+    catch(e) { message("أدخل رابط تقييم Google صحيحًا يبدأ بـ https://"); return; }
+  }
+  $("saveGoogleReviewUrl").disabled = true;
+  const {error} = await client.from("restaurants").update({google_review_url:normalized}).eq("id",selectedRestaurant);
+  $("saveGoogleReviewUrl").disabled = false;
+  if(error){message("تعذر حفظ رابط التقييم: "+error.message);return;}
+  const currentRestaurant=restaurants.find(r=>r.id===selectedRestaurant);
+  if(currentRestaurant)currentRestaurant.google_review_url=normalized;
+  message("تم حفظ رابط تقييم Google لهذا المطعم.",true);
+});
 $("restaurantSelect").addEventListener("change", async () => {
   selectedRestaurant = $("restaurantSelect").value;
+  const currentRestaurant = restaurants.find(r => r.id === selectedRestaurant);
+  $("googleReviewUrl").value = currentRestaurant?.google_review_url || "";
   resetItemForm();
   $("orderHistory").replaceChildren();
   $("historyMessage").textContent = "اختر التاريخ ثم اضغط عرض الطلبات.";
