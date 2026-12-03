@@ -195,6 +195,18 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 <section id="dashboard" hidden>
 <h3>مطاعمي</h3>
 <select id="restaurantSelect"></select>
+
+<h3>إدارة الفروع</h3>
+<section class="restaurant" id="branchManagement">
+  <form id="branchForm">
+    <label for="branchName">اسم الفرع</label>
+    <input id="branchName" maxlength="100" placeholder="اكتب اسم الفرع الجديد" required>
+    <button id="branchSaveButton" class="green" type="submit">إضافة فرع</button>
+    <button id="branchCancelButton" class="secondary" type="button" hidden>إلغاء التعديل</button>
+  </form>
+  <div id="branches" aria-live="polite"></div>
+</section>
+
 <h3>رابط تقييم المطعم على Google</h3>
 <section class="restaurant"><label for="googleReviewUrl">رابط صفحة التقييم الخاصة بمطعمك</label><input id="googleReviewUrl" type="url" inputmode="url" placeholder="https://..."><button id="saveGoogleReviewUrl" type="button" class="green">حفظ رابط التقييم</button></section>
 
@@ -262,6 +274,91 @@ let editingItemId = null;
 let accountEmail = "";
 let historyRows = [];
 let historyBranchNames = new Map();
+let branches = [];
+let editingBranchId = null;
+
+async function loadBranches() {
+  const container = $("branches");
+  container.textContent = "جارٍ تحميل الفروع...";
+  const {data, error} = await client.from("branches")
+    .select("id,restaurant_id,name,created_at")
+    .eq("restaurant_id", selectedRestaurant)
+    .order("created_at");
+  if (error) {
+    container.textContent = "تعذر تحميل الفروع: " + error.message;
+    return;
+  }
+  branches = data || [];
+  renderBranches();
+}
+
+function renderBranches() {
+  const container = $("branches");
+  container.replaceChildren();
+  if (!branches.length) {
+    container.textContent = "لا توجد فروع مسجلة لهذا المطعم.";
+    return;
+  }
+  branches.forEach(branch => {
+    const card = document.createElement("div");
+    card.className = "category";
+    const name = document.createElement("strong");
+    name.textContent = branch.name;
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "secondary";
+    edit.textContent = "تعديل الاسم";
+    edit.addEventListener("click", () => {
+      editingBranchId = branch.id;
+      $("branchName").value = branch.name;
+      $("branchSaveButton").textContent = "حفظ تعديل الفرع";
+      $("branchCancelButton").hidden = false;
+      $("branchName").focus();
+      $("branchForm").scrollIntoView({behavior:"smooth",block:"center"});
+    });
+    const actions = document.createElement("div");
+    actions.className = "actions";
+    actions.appendChild(edit);
+    card.append(name, actions);
+    container.appendChild(card);
+  });
+}
+
+function resetBranchForm() {
+  editingBranchId = null;
+  $("branchForm").reset();
+  $("branchSaveButton").textContent = "إضافة فرع";
+  $("branchCancelButton").hidden = true;
+}
+
+$("branchCancelButton").addEventListener("click", resetBranchForm);
+
+$("branchForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  const name = $("branchName").value.trim();
+  if (!name || !selectedRestaurant) return;
+  $("branchSaveButton").disabled = true;
+  let result;
+  if (editingBranchId) {
+    result = await client.from("branches")
+      .update({name})
+      .eq("id", editingBranchId)
+      .eq("restaurant_id", selectedRestaurant);
+  } else {
+    result = await client.from("branches").insert({
+      restaurant_id: selectedRestaurant,
+      name
+    });
+  }
+  $("branchSaveButton").disabled = false;
+  if (result.error) {
+    message("تعذر حفظ الفرع: " + result.error.message);
+    return;
+  }
+  resetBranchForm();
+  message(editingBranchId ? "تم تعديل اسم الفرع." : "تمت إضافة الفرع بنجاح.", true);
+  await loadBranches();
+});
 
 function message(text, success=false) {
   $("message").style.color = success ? "#16803c" : "#b42318";
@@ -333,6 +430,7 @@ async function loadDashboard() {
   $("googleReviewUrl").value = restaurants[0].google_review_url || "";
 
   $("description").textContent = "تم تسجيل الدخول بنجاح.";
+  await loadBranches();
   await loadMenu();
 }
 
@@ -889,6 +987,8 @@ $("restaurantSelect").addEventListener("change", async () => {
   $("historySearch").value = "";
   $("historyMessage").textContent = "اختر التاريخ ثم اضغط عرض الطلبات.";
   $("exportHistoryButton").disabled = true;
+  resetBranchForm();
+  await loadBranches();
   await loadMenu();
 });
 
