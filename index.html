@@ -24,7 +24,7 @@ header small{color:#5d6a64}
 header button{width:auto;margin:0;padding:8px 14px}
 .row{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-inline-start:8px solid var(--a);border-radius:10px;padding:10px 14px;margin-top:10px}
 .row.ready{border-inline-start-color:var(--g)}
-.order{background:#fff;border:1px solid var(--line);border-radius:12px;margin-top:10px;padding:8px}.order .row{margin:0}.details{padding:8px 12px;line-height:1.9}.details strong{display:block;border-top:1px solid var(--line);margin-top:6px;padding-top:6px}
+.order{background:#fff;border:1px solid var(--line);border-radius:12px;margin-top:10px;padding:8px}.order .row{margin:0}.details{padding:8px 12px;line-height:1.9}.invoice-box{display:flex;gap:8px;padding:8px 12px 0}.invoice-box input{margin:0;min-width:0;flex:1;padding:10px}.invoice-box button{width:auto;margin:0;padding:9px 12px}.invoice-hint{font-size:12px;color:#5d6a64;padding:4px 12px 0}.details strong{display:block;border-top:1px solid var(--line);margin-top:6px;padding-top:6px}
 .row b{font-size:34px;min-width:64px}
 .row span{flex:1;color:#5d6a64}
 .row button{width:auto;margin:0;padding:10px 12px}
@@ -53,7 +53,7 @@ header button{width:auto;margin:0;padding:8px 14px}
   <div id="list"></div>
 </section>
 </main>
-<div id="m" class="hide"><div><span>رقم الطلب</span><b id="mn"></b><span id="mq"></span><small id="ml"></small><button id="mc" class="p">إغلاق</button></div></div>
+<div id="m" class="hide"><div><span id="mLabel">رقم الفاتورة</span><b id="mn"></b><span id="mq"></span><small id="ml"></small><button id="mc" class="p">إغلاق</button></div></div>
 <script>
 const U=CFG.url,K=CFG.key,$=i=>document.getElementById(i);
 let S=JSON.parse(localStorage.getItem('sess')||'null'),ctx=null,tm=null,orders=[],branchList=[],knownOrderIds=null,soundEnabled=false,audioCtx=null;
@@ -109,7 +109,7 @@ $('soundToggle').onclick=()=>{
 };
 async function load(){
   try{
-    const latest=await api('/rest/v1/orders?select=id,number,token,status,total_amount&branch_id=eq.'+ctx.bid+'&status=in.(preparing,ready)&order=number.desc');
+    const latest=await api('/rest/v1/orders?select=id,number,invoice_number,token,status,total_amount&branch_id=eq.'+ctx.bid+'&status=in.(preparing,ready)&order=number.desc');
     if(knownOrderIds===null){knownOrderIds=new Set(latest.map(o=>o.id));}
     else {
       const hasNew=latest.some(o=>!knownOrderIds.has(o.id));
@@ -129,13 +129,21 @@ function draw(){
   if(!orders.length){L.innerHTML='<p class="empty">لا توجد طلبات نشطة حالياً.</p>';return}
   L.innerHTML=orders.map(o=>{
     const detail=o.itemsError?'<small>تفاصيل الأصناف ستظهر بعد تفعيل تحديث قاعدة البيانات.</small>':(o.items||[]).map(i=>'<div>'+esc(i.item_name)+' × '+Number(i.quantity)+' <small>('+Number(i.line_total).toFixed(2)+' ر.س)</small></div>').join('')||'<small>لا توجد تفاصيل أصناف لهذا الطلب.</small>';
-    return '<div class="order '+(o.status==='ready'?'ready':'')+'"><div class="row"><b>'+Number(o.number)+'</b><span>'+(o.status==='ready'?'جاهز':'قيد التحضير')+'</span><button data-a="qr" data-i="'+o.id+'">QR</button>'+(o.status==='ready'?'<button class="p" data-a="done" data-i="'+o.id+'">تم الاستلام</button>':'<button class="p" data-a="ready" data-i="'+o.id+'">جاهز</button>')+'</div><div class="details">'+detail+'<strong>الإجمالي: '+Number(o.total_amount||0).toFixed(2)+' ر.س</strong></div></div>';
+    return '<div class="order '+(o.status==='ready'?'ready':'')+'"><div class="row"><b>'+Number(o.number)+'</b><span>'+(o.status==='ready'?'جاهز':'قيد التحضير')+'</span><button data-a="qr" data-i="'+o.id+'">QR</button>'+(o.status==='ready'?'<button class="p" data-a="done" data-i="'+o.id+'">تم الاستلام</button>':'<button class="p" data-a="ready" data-i="'+o.id+'">جاهز</button>')+'</div><div class="invoice-box"><input id="inv-'+o.id+'" type="text" inputmode="numeric" placeholder="رقم الفاتورة الذي يكتبه الكاشير" value="'+esc(o.invoice_number||'')+'"><button data-a="saveInvoice" data-i="'+o.id+'">حفظ الفاتورة</button></div><div class="invoice-hint">رقم الطلب اليومي: '+Number(o.number)+' — مستقل عن رقم الفاتورة</div><div class="details">'+detail+'<strong>الإجمالي: '+Number(o.total_amount||0).toFixed(2)+' ر.س</strong></div></div>';
   }).join('');
 }
 $('list').onclick=async e=>{
   const b=e.target.closest('button');if(!b)return;
   const o=orders.find(x=>x.id===b.dataset.i);if(!o)return;
   if(b.dataset.a==='qr')return showQR(o);
+  if(b.dataset.a==='saveInvoice'){
+    const field=$('inv-'+o.id),value=field.value.trim();
+    if(!value){alert('اكتب رقم الفاتورة أولاً');return}
+    b.disabled=true;
+    try{await api('/rest/v1/orders?id=eq.'+o.id,{method:'PATCH',body:JSON.stringify({invoice_number:value})});await load();alert('تم حفظ رقم الفاتورة')}
+    catch(e){alert('تعذر حفظ رقم الفاتورة: '+e.message);b.disabled=false}
+    return;
+  }
   b.disabled=true;
   const body=b.dataset.a==='ready'?{status:'ready',ready_at:new Date().toISOString()}:{status:'collected'};
   try{await api('/rest/v1/orders?id=eq.'+o.id,{method:'PATCH',body:JSON.stringify(body)});await load()}catch(e){alert(e.message)}
@@ -144,7 +152,7 @@ $('list').onclick=async e=>{
 function showQR(o){
   const u=location.origin+'/o.html?t='+o.token;
   const q=qrcode(0,'M');q.addData(u);q.make();
-  $('mn').textContent=o.number;$('mq').innerHTML=q.createSvgTag({cellSize:4,margin:2,scalable:true});$('ml').textContent=u;
+  $('mLabel').textContent='رقم الفاتورة';$('mn').textContent=o.invoice_number||'اكتب رقم الفاتورة واحفظها أولاً';$('mq').innerHTML=q.createSvgTag({cellSize:4,margin:2,scalable:true});$('ml').textContent=u;
   $('m').classList.remove('hide');
 }
 $('mc').onclick=()=>$('m').classList.add('hide');
