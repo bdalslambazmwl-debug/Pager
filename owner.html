@@ -230,6 +230,7 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 <label for="historyDate">تاريخ الطلبات</label>
 <input id="historyDate" type="date">
 <button id="loadHistoryButton" type="button">عرض الطلبات</button>
+<input id="historySearch" type="search" placeholder="بحث برقم الفاتورة أو رقم الطلب اليومي" aria-label="بحث في سجل الطلبات">
 <div id="historyMessage" class="empty-state" style="margin-top:12px">اختر التاريخ ثم اضغط عرض الطلبات.</div>
 <div id="orderHistory"></div>
 
@@ -384,6 +385,8 @@ async function loadOrderHistory() {
     const card = document.createElement("article");
     card.className = "category";
     const title = document.createElement("strong");
+    card.dataset.orderNumber = String(order.number ?? "");
+    card.dataset.invoiceNumber = String(order.invoice_number || "").toLowerCase();
     title.textContent = "الطلب اليومي: " + order.number;
     const invoice = document.createElement("p");
     invoice.textContent = "رقم الفاتورة: " + (order.invoice_number || "لم تُسجّل");
@@ -857,6 +860,19 @@ $("restaurantSelect").addEventListener("change", async () => {
 
 $("historyDate").value = riyadhDateString();
 $("loadHistoryButton").addEventListener("click", loadOrderHistory);
+$("historySearch").addEventListener("input", () => {
+  const query = $("historySearch").value.trim().toLowerCase();
+  const cards = $("orderHistory").querySelectorAll(".category");
+  let visible = 0;
+  cards.forEach(card => {
+    const matches = !query || card.dataset.orderNumber.includes(query) || card.dataset.invoiceNumber.includes(query);
+    card.hidden = !matches;
+    if (matches) visible++;
+  });
+  if (cards.length) $("historyMessage").textContent = query
+    ? "نتائج البحث: " + visible + " من " + cards.length
+    : "عدد الطلبات: " + cards.length;
+});
 
 $("logoutButton").addEventListener("click", async () => {
   const {error} = await client.auth.signOut();
