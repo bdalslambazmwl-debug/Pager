@@ -65,18 +65,35 @@ select{border:1px solid #e5d5c7;border-radius:15px;padding:14px 15px;background:
 .notice{color:#a13f32}
 @media(max-width:420px){.hero{padding:28px 20px}.product-media{width:108px;height:108px;flex-basis:108px}.item{min-height:120px}.item h3{font-size:17px}}
 
+
+/* Customer discovery controls */
+.menu-tools{display:grid;gap:10px;margin:0 0 15px}
+.search-wrap{position:relative}
+.search-wrap input{width:100%;border:1px solid #e5d5c7;border-radius:15px;padding:15px 46px 15px 15px;background:#fffdf9;color:var(--ink);font:inherit;outline:none;box-shadow:0 7px 20px #573d2b0c}
+.search-wrap input:focus{border-color:#bd7049;box-shadow:0 0 0 3px #bd70491a}
+.search-wrap:before{content:"⌕";position:absolute;right:16px;top:7px;font-size:28px;color:#a66b4d}
+.category-filters{display:flex;gap:8px;overflow-x:auto;padding:2px 1px 8px;scrollbar-width:thin}
+.category-filters button{white-space:nowrap;border:1px solid #e7d7ca;background:#fffdf9;color:#74513e;border-radius:30px;padding:9px 15px;font-weight:800}
+.category-filters button.active{background:#493027;color:#fff;border-color:#493027}
+.result-count{font-size:12px;color:#88776d;padding:0 3px}
+@media(max-width:420px){.search-wrap input{padding-top:13px;padding-bottom:13px}.category-filters button{padding:8px 13px}}
 </style>
 </head>
 <body>
 <main>
 <section class="hero"><small>أهلاً وسهلاً بكم</small><h1 id="restaurant">قائمة المطعم</h1><p>اختر طلبك وسنجهزه لك بكل عناية</p></section>
 <label for="branch">اختر الفرع</label><select id="branch" disabled></select>
+<div class="menu-tools">
+  <div class="search-wrap"><input id="menuSearch" type="search" placeholder="ابحث عن صنفك المفضل..." autocomplete="off" aria-label="البحث في القائمة"></div>
+  <div id="categoryFilters" class="category-filters" aria-label="تصنيفات القائمة"></div>
+  <div id="resultCount" class="result-count"></div>
+</div>
 <div id="menu"><div class="empty">جاري تحميل القائمة...</div></div>
 <section id="cart" class="cart" hidden><h2>سلة طلبك</h2><div id="cartLines"></div><div class="total" id="total">الإجمالي: 0.00 ر.س</div><div class="notice" id="notice"></div><div class="actions"><button id="clear">إفراغ السلة</button><button class="send" id="send">إرسال الطلب للكاشير</button></div></section>
 </main>
 <script>
 const U=CFG.url,K=CFG.key,$=id=>document.getElementById(id),slug=new URLSearchParams(location.search).get('slug')||'';
-let data=null,cart={};
+let data=null,cart={},searchTerm='',selectedCategory='all';
 const money=n=>Number(n||0).toFixed(2)+' ر.س';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function rpc(name,body){const r=await fetch(U+'/rest/v1/rpc/'+name,{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify(body)});const t=await r.text();let j;try{j=t?JSON.parse(t):null}catch{j=t}if(!r.ok)throw new Error(typeof j==='string'?j:(j?.message||j?.details||'تعذر تنفيذ الطلب'));return j}
@@ -84,7 +101,15 @@ function renderMenu(){
  $('restaurant').textContent=data.restaurant.name;
  const branches=data.branches||[];$('branch').innerHTML=branches.map(b=>'<option value="'+esc(b.id)+'">'+esc(b.name)+'</option>').join('');$('branch').disabled=branches.length<2;
  const cats=data.categories||[];
- $('menu').innerHTML=cats.length?cats.map(c=>'<section><h2 class="category">'+esc(c.name)+'</h2>'+((c.items||[]).map(i=>'<article class="item">'+(i.image_url?'<div class="product-media"><img src="'+esc(i.image_url)+'" alt="'+esc(i.name)+'" loading="lazy"></div>':'<div class="product-media" aria-hidden="true"></div>')+'<div class="info"><h3>'+esc(i.name)+'</h3>'+(i.description?'<p>'+esc(i.description)+'</p>':'')+'<div class="price">'+money(i.price)+'</div></div><button class="add" data-id="'+esc(i.id)+'" aria-label="إضافة '+esc(i.name)+'">+</button></article>').join('')||'<p class="empty">لا توجد أصناف متاحة حالياً.</p>')+'</section>').join(''):'<p class="empty">لا توجد أصناف متاحة حالياً.</p>';
+ const visible=cats.map(c=>({...c,items:(c.items||[]).filter(i=>{
+   const q=searchTerm.trim().toLocaleLowerCase('ar');
+   const matchesText=!q||[i.name,i.description,c.name].some(v=>String(v||'').toLocaleLowerCase('ar').includes(q));
+   return matchesText&&(selectedCategory==='all'||c.name===selectedCategory);
+ })})).filter(c=>c.items.length);
+ $('categoryFilters').innerHTML='<button type="button" data-cat="all" class="'+(selectedCategory==='all'?'active':'')+'">الكل</button>'+cats.map(c=>'<button type="button" data-cat="'+esc(c.name)+'" class="'+(selectedCategory===c.name?'active':'')+'">'+esc(c.name)+'</button>').join('');
+ const count=visible.reduce((n,c)=>n+c.items.length,0);
+ $('resultCount').textContent=count?'عدد الأصناف: '+count:'';
+ $('menu').innerHTML=visible.length?visible.map(c=>'<section><h2 class="category">'+esc(c.name)+'</h2>'+c.items.map(i=>'<article class="item">'+(i.image_url?'<div class="product-media"><img src="'+esc(i.image_url)+'" alt="'+esc(i.name)+'" loading="lazy"></div>':'<div class="product-media" aria-hidden="true"></div>')+'<div class="info"><h3>'+esc(i.name)+'</h3>'+(i.description?'<p>'+esc(i.description)+'</p>':'')+'<div class="price">'+money(i.price)+'</div></div><button class="add" data-id="'+esc(i.id)+'" aria-label="إضافة '+esc(i.name)+'">+</button></article>').join('')+'</section>').join(''):'<p class="empty">ما لقينا أصناف تطابق بحثك. جرّب كلمة ثانية.</p>';
 }
 function renderCart(){
  const items=Object.values(cart).filter(x=>x.quantity>0),total=items.reduce((s,x)=>s+x.price*x.quantity,0);
@@ -92,6 +117,8 @@ function renderCart(){
  $('cartLines').innerHTML=items.map(x=>'<div class="line"><div><b>'+esc(x.name)+'</b><div>'+money(x.price)+'</div></div><div class="qty"><button data-q="-1" data-id="'+esc(x.id)+'">−</button><b>'+x.quantity+'</b><button data-q="1" data-id="'+esc(x.id)+'">+</button></div><b>'+money(x.price*x.quantity)+'</b></div>').join('');
  $('total').textContent='الإجمالي: '+money(total);
 }
+$('menuSearch').oninput=e=>{searchTerm=e.target.value;renderMenu()};
+$('categoryFilters').onclick=e=>{const b=e.target.closest('[data-cat]');if(!b)return;selectedCategory=b.dataset.cat;renderMenu()};
 $('menu').onclick=e=>{const b=e.target.closest('[data-id]');if(!b)return;const id=b.dataset.id,item=(data.categories||[]).flatMap(c=>c.items||[]).find(i=>i.id===id);if(!item)return;cart[id]??={id,name:item.name,price:Number(item.price),quantity:0};cart[id].quantity=Math.min(99,cart[id].quantity+1);renderCart()};
 $('cartLines').onclick=e=>{const b=e.target.closest('[data-q]');if(!b)return;const x=cart[b.dataset.id];if(!x)return;x.quantity=Math.max(0,Math.min(99,x.quantity+Number(b.dataset.q)));if(!x.quantity)delete cart[b.dataset.id];renderCart()};
 $('clear').onclick=()=>{cart={};renderCart()};
