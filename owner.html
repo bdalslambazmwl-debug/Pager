@@ -813,7 +813,7 @@ async function loadOrderHistory() {
 
   const {data: rows, error} = await client
     .from("orders")
-    .select("id,number,invoice_number,status,total_amount,order_day,branch_id")
+    .select("id,number,invoice_number,status,total_amount,order_day,branch_id,token")
     .in("branch_id", validBranchIds)
     .eq("order_day", date)
     .order("number", {ascending: false});
@@ -850,6 +850,35 @@ async function loadOrderHistory() {
     const total = document.createElement("p");
     total.textContent = "الإجمالي: " + Number(order.total_amount || 0).toFixed(2) + " ر.س";
     card.append(title, invoice, branch, state, total);
+
+    if (order.token) {
+      const trackingUrl = new URL("o.html?t=" + encodeURIComponent(order.token), window.location.href).href;
+      const trackingActions = document.createElement("div");
+      trackingActions.className = "actions";
+      const openLink = document.createElement("a");
+      openLink.href = trackingUrl;
+      openLink.target = "_blank";
+      openLink.rel = "noopener noreferrer";
+      openLink.textContent = "فتح رابط متابعة الطلب";
+      openLink.style.cssText = "display:inline-block;flex:1;text-align:center;padding:11px 10px;margin-top:0;border-radius:12px;background:#f3f1ec;color:#4e5663;text-decoration:none;font-weight:700;font-size:13px";
+      const copyButton = document.createElement("button");
+      copyButton.type = "button";
+      copyButton.textContent = "نسخ رابط المتابعة";
+      copyButton.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(trackingUrl);
+          copyButton.textContent = "تم نسخ الرابط";
+        } catch (error) {
+          window.prompt("انسخ رابط متابعة الطلب:", trackingUrl);
+        }
+      });
+      trackingActions.append(openLink, copyButton);
+      card.appendChild(trackingActions);
+    } else {
+      const unavailable = document.createElement("p");
+      unavailable.textContent = "رابط المتابعة غير متاح لهذا الطلب.";
+      card.appendChild(unavailable);
+    }
     box.appendChild(card);
   });
 }
