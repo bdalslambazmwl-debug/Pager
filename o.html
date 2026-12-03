@@ -25,7 +25,8 @@ button{font:inherit;font-weight:700;border:0;border-radius:10px;padding:14px 22p
 <button id="snd">فعّل التنبيه الصوتي</button>
 <button id="googleReview" hidden>قيّمنا على Google</button>
 <script>
-
+const CFG=window.CFG;
+const U=CFG.url,K=CFG.key,$=i=>document.getElementById(i);
 const t=new URLSearchParams(location.search).get('t');
 let ac=null,last='',soundEnabled=false,reviewUrl=null;
 function ctx(){if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();return ac}
@@ -34,8 +35,7 @@ function alertMe(){
   try{
     for(let i=0;i<3;i++){
       const CFG=window.CFG;
-const U=CFG.url,K=CFG.key,$=i=>document.getElementById(i);
-      const o=ac.createOscillator(),g=ac.createGain();
+
       o.frequency.value=880;g.gain.value=.22;o.connect(g);g.connect(ac.destination);
       const start=ac.currentTime+i*.45;o.start(start);o.stop(start+.2);
     }
