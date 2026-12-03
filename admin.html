@@ -177,7 +177,22 @@
     restaurants.forEach(item => {
       const div = document.createElement("div");
       div.className = "item";
-      div.textContent = item.name + " — " + item.slug;
+
+      const title = document.createElement("strong");
+      title.textContent = item.name + " — " + item.slug;
+      div.appendChild(title);
+
+      const restaurantBranches = (b.data || []).filter(
+        branch => branch.restaurant_id === item.id
+      );
+      const branchLine = document.createElement("div");
+      branchLine.className = "help";
+      branchLine.style.marginTop = "8px";
+      branchLine.textContent = restaurantBranches.length
+        ? "الفروع: " + restaurantBranches.map(branch => branch.name).join("، ")
+        : "لا توجد فروع مسجلة.";
+      div.appendChild(branchLine);
+
       list.appendChild(div);
     });
 
