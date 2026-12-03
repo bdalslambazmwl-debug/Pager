@@ -56,11 +56,11 @@ async function loadGoogleReviewUrl(){
       const parsed=new URL(value);
       if(parsed.protocol==='https:')reviewUrl=parsed.href;
     }
-    $('googleReview').hidden=!reviewUrl;
+    $('googleReview').hidden=!(reviewUrl&&last==='collected');
   }catch(e){reviewUrl=null;$('googleReview').hidden=true}
 }
 function render(o){
-  if(!o){document.body.className='gone';$('n').textContent='-';$('s').textContent='لم نجد هذا الطلب. تأكد من الرمز.';return}
+  if(!o){document.body.className='gone';$('n').textContent='-';$('s').textContent='لم نجد هذا الطلب. تأكد من الرمز.';$('googleReview').hidden=true;return}
   document.body.className=o.status;$('n').textContent=o.invoice_number||'—';
   const m={preparing:'جاري تحضير طلبك',ready:'طلبك جاهز، تفضّل بالاستلام',collected:'تم استلام الطلب، شكراً لك',cancelled:'تم إلغاء الطلب'};
   $('s').textContent=m[o.status]||'';
