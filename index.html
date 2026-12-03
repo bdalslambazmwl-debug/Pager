@@ -150,6 +150,7 @@ $('list').onclick=async e=>{
 };
 
 function showQR(o){
+  if(!o.invoice_number){alert('اكتب رقم الفاتورة واحفظه أولاً، ثم أنشئ QR');const field=$('inv-'+o.id);if(field)field.focus();return}
   const u=location.origin+'/o.html?t='+o.token;
   const q=qrcode(0,'M');q.addData(u);q.make();
   $('mLabel').textContent='رقم الفاتورة';$('mn').textContent=o.invoice_number||'اكتب رقم الفاتورة واحفظها أولاً';$('mq').innerHTML=q.createSvgTag({cellSize:4,margin:2,scalable:true});$('ml').textContent=u;
