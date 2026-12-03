@@ -126,11 +126,26 @@ async function load(){
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function draw(){
   const L=$('list');
+  const active=document.activeElement;
+  const activeId=active&&active.id&&active.id.startsWith('inv-')?active.id:null;
+  const activeValue=activeId?active.value:null;
+  const activeStart=activeId?active.selectionStart:null;
+  const activeEnd=activeId?active.selectionEnd:null;
   if(!orders.length){L.innerHTML='<p class="empty">لا توجد طلبات نشطة حالياً.</p>';return}
   L.innerHTML=orders.map(o=>{
     const detail=o.itemsError?'<small>تفاصيل الأصناف ستظهر بعد تفعيل تحديث قاعدة البيانات.</small>':(o.items||[]).map(i=>'<div>'+esc(i.item_name)+' × '+Number(i.quantity)+' <small>('+Number(i.line_total).toFixed(2)+' ر.س)</small></div>').join('')||'<small>لا توجد تفاصيل أصناف لهذا الطلب.</small>';
     return '<div class="order '+(o.status==='ready'?'ready':'')+'"><div class="row"><b>'+Number(o.number)+'</b><span>'+(o.status==='ready'?'جاهز':'قيد التحضير')+'</span><button data-a="qr" data-i="'+o.id+'">QR</button>'+(o.status==='ready'?'<button class="p" data-a="done" data-i="'+o.id+'">تم الاستلام</button>':'<button class="p" data-a="ready" data-i="'+o.id+'">جاهز</button>')+'</div><div class="invoice-box"><input id="inv-'+o.id+'" type="text" inputmode="numeric" placeholder="رقم الفاتورة الذي يكتبه الكاشير" value="'+esc(o.invoice_number||'')+'"><button data-a="saveInvoice" data-i="'+o.id+'">حفظ الفاتورة</button></div><div class="invoice-hint">رقم الطلب اليومي: '+Number(o.number)+' — مستقل عن رقم الفاتورة</div><div class="details">'+detail+'<strong>الإجمالي: '+Number(o.total_amount||0).toFixed(2)+' ر.س</strong></div></div>';
   }).join('');
+  if(activeId){
+    const restored=$(activeId);
+    if(restored){
+      restored.value=activeValue;
+      restored.focus({preventScroll:true});
+      if(activeStart!==null&&activeEnd!==null){
+        try{restored.setSelectionRange(activeStart,activeEnd)}catch(e){}
+      }
+    }
+  }
 }
 $('list').onclick=async e=>{
   const b=e.target.closest('button');if(!b)return;
