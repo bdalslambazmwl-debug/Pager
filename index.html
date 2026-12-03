@@ -49,13 +49,14 @@ header button{width:auto;margin:0;padding:8px 14px}
   <header><div><strong id="rn"></strong><br><small id="bn"></small></div><button id="out">خروج</button></header>
   <label for="branchSelect">اختر الفرع</label>
   <select id="branchSelect" style="font:inherit;border:1px solid var(--line);border-radius:10px;padding:14px;width:100%;margin-top:10px;background:#fff"></select>
+  <button id="soundToggle" type="button">تفعيل التنبيه الصوتي</button>
   <div id="list"></div>
 </section>
 </main>
 <div id="m" class="hide"><div><span>رقم الطلب</span><b id="mn"></b><span id="mq"></span><small id="ml"></small><button id="mc" class="p">إغلاق</button></div></div>
 <script>
 const U=CFG.url,K=CFG.key,$=i=>document.getElementById(i);
-let S=JSON.parse(localStorage.getItem('sess')||'null'),ctx=null,tm=null,orders=[],branchList=[];
+let S=JSON.parse(localStorage.getItem('sess')||'null'),ctx=null,tm=null,orders=[],branchList=[],knownOrderIds=null,soundEnabled=false,audioCtx=null;
 const show=v=>{$('login').classList.toggle('hide',v!=='login');$('app').classList.toggle('hide',v!=='app')};
 async function tok(g,d){
   const r=await fetch(U+'/auth/v1/token?grant_type='+g,{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify(d)});
@@ -89,12 +90,33 @@ $('branchSelect').onchange=()=>{
   const selected=branchList.find(x=>x.id===$('branchSelect').value);
   if(!selected)return;
   ctx.bid=selected.id;$('bn').textContent=selected.name;
-  orders=[];$('list').innerHTML='<p class="empty">جاري تحميل طلبات هذا الفرع...</p>';
+  knownOrderIds=null;orders=[];$('list').innerHTML='<p class="empty">جاري تحميل طلبات هذا الفرع...</p>';
   load();
+};
+function enableAudio(){if(!audioCtx)audioCtx=new(window.AudioContext||window.webkitAudioContext)();if(audioCtx.state==='suspended')audioCtx.resume();return audioCtx}
+function playThreeBeeps(){
+  if(!soundEnabled||!audioCtx)return;
+  for(let i=0;i<3;i++){
+    const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+    o.frequency.value=880;g.gain.value=.22;o.connect(g);g.connect(audioCtx.destination);
+    const start=audioCtx.currentTime+i*.45;o.start(start);o.stop(start+.2);
+  }
+}
+$('soundToggle').onclick=()=>{
+  soundEnabled=!soundEnabled;
+  if(soundEnabled){try{enableAudio();$('soundToggle').textContent='إيقاف التنبيه الصوتي'}catch(e){soundEnabled=false;$('soundToggle').textContent='تعذر تفعيل الصوت'}}
+  else $('soundToggle').textContent='تفعيل التنبيه الصوتي';
 };
 async function load(){
   try{
-    orders=await api('/rest/v1/orders?select=id,number,token,status,total_amount&branch_id=eq.'+ctx.bid+'&status=in.(preparing,ready)&order=number.desc');
+    const latest=await api('/rest/v1/orders?select=id,number,token,status,total_amount&branch_id=eq.'+ctx.bid+'&status=in.(preparing,ready)&order=number.desc');
+    if(knownOrderIds===null){knownOrderIds=new Set(latest.map(o=>o.id));}
+    else {
+      const hasNew=latest.some(o=>!knownOrderIds.has(o.id));
+      knownOrderIds=new Set(latest.map(o=>o.id));
+      if(hasNew)playThreeBeeps();
+    }
+    orders=latest;
     await Promise.all(orders.map(async o=>{
       try{o.items=await api('/rest/v1/order_items?select=item_name,quantity,line_total&order_id=eq.'+o.id)}catch(e){o.items=[];o.itemsError=true}
     }));
