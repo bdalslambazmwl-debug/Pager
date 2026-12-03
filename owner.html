@@ -231,6 +231,7 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 <input id="historyDate" type="date">
 <button id="loadHistoryButton" type="button">عرض الطلبات</button>
 <input id="historySearch" type="search" placeholder="بحث برقم الفاتورة أو رقم الطلب اليومي" aria-label="بحث في سجل الطلبات">
+<button id="exportHistoryButton" type="button" class="green" disabled>تصدير سجل الطلبات إلى Excel</button>
 <div id="historyMessage" class="empty-state" style="margin-top:12px">اختر التاريخ ثم اضغط عرض الطلبات.</div>
 <div id="orderHistory"></div>
 
@@ -239,6 +240,7 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 </section>
 </main>
 
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 (() => {
@@ -256,6 +258,8 @@ let items = [];
 let selectedRestaurant = "";
 let editingItemId = null;
 let accountEmail = "";
+let historyRows = [];
+let historyBranchNames = new Map();
 
 function message(text, success=false) {
   $("message").style.color = success ? "#16803c" : "#b42318";
@@ -340,6 +344,9 @@ async function loadOrderHistory() {
   const box = $("orderHistory");
   const status = $("historyMessage");
   box.replaceChildren();
+  historyRows = [];
+  historyBranchNames = new Map();
+  $("exportHistoryButton").disabled = true;
   if (!date) {
     status.textContent = "اختر التاريخ أولاً.";
     return;
@@ -380,6 +387,9 @@ async function loadOrderHistory() {
   }
 
   const branchNames = new Map((branches || []).map(branch => [branch.id, branch.name]));
+  historyRows = rows;
+  historyBranchNames = branchNames;
+  $("exportHistoryButton").disabled = false;
   status.textContent = "عدد الطلبات: " + rows.length;
   rows.forEach(order => {
     const card = document.createElement("article");
@@ -860,6 +870,42 @@ $("restaurantSelect").addEventListener("change", async () => {
 
 $("historyDate").value = riyadhDateString();
 $("loadHistoryButton").addEventListener("click", loadOrderHistory);
+$("exportHistoryButton").addEventListener("click", () => {
+  if (!historyRows.length) {
+    $("historyMessage").textContent = "اعرض الطلبات أولاً قبل التصدير.";
+    return;
+  }
+  if (!window.XLSX) {
+    $("historyMessage").textContent = "تعذر تحميل أداة Excel. تحقق من الإنترنت ثم حدّث الصفحة.";
+    return;
+  }
+  const query = $("historySearch").value.trim().toLowerCase();
+  const labels = {preparing:"قيد التحضير",ready:"جاهز",collected:"تم الاستلام",cancelled:"ملغي"};
+  const exportedRows = historyRows.filter(order => {
+    const number = String(order.number ?? "").toLowerCase();
+    const invoice = String(order.invoice_number || "").toLowerCase();
+    return !query || number.includes(query) || invoice.includes(query);
+  }).map(order => ({
+    "تاريخ الطلب": order.order_day || $("historyDate").value,
+    "الطلب اليومي": order.number,
+    "رقم الفاتورة": order.invoice_number || "لم تُسجّل",
+    "الفرع": historyBranchNames.get(order.branch_id) || "—",
+    "الحالة": labels[order.status] || order.status || "—",
+    "الإجمالي (ر.س)": Number(order.total_amount || 0)
+  }));
+  if (!exportedRows.length) {
+    $("historyMessage").textContent = "لا توجد نتائج مطابقة للتصدير.";
+    return;
+  }
+  const sheet = XLSX.utils.json_to_sheet(exportedRows);
+  sheet["!cols"] = [{wch:16},{wch:16},{wch:18},{wch:22},{wch:18},{wch:18}];
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, sheet, "سجل الطلبات");
+  const date = $("historyDate").value || "orders";
+  XLSX.writeFile(workbook, "Pager-Orders-" + date + ".xlsx");
+  $("historyMessage").textContent = "تم تجهيز ملف Excel بعدد " + exportedRows.length + " طلب.";
+});
+
 $("historySearch").addEventListener("input", () => {
   const query = $("historySearch").value.trim().toLowerCase();
   const cards = $("orderHistory").querySelectorAll(".category");
