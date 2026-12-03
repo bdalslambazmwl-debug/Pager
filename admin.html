@@ -79,6 +79,11 @@
       <select id="subscriptionRestaurant"></select>
       <input id="planName" value="شهري" placeholder="نوع الاشتراك">
       <input id="amount" type="number" min="0" step="0.01" placeholder="المبلغ">
+      <label for="subscriptionStart">تاريخ بداية الاشتراك</label>
+      <input id="subscriptionStart" type="date">
+      <label for="subscriptionEnd">تاريخ نهاية الاشتراك (اختياري)</label>
+      <input id="subscriptionEnd" type="date">
+      <p class="help">إذا تركت تاريخ النهاية فارغًا، يبقى الاشتراك بلا تاريخ انتهاء محدد.</p>
       <select id="subscriptionStatus">
         <option value="active">نشط</option>
         <option value="trial">تجريبي</option>
@@ -86,6 +91,11 @@
         <option value="cancelled">ملغي</option>
       </select>
       <button id="addSubscriptionBtn">إضافة الاشتراك</button>
+    </section>
+
+    <section>
+      <h3>سجل الاشتراكات</h3>
+      <div id="subscriptionsList"></div>
     </section>
 
     <section>
@@ -116,6 +126,8 @@
 
   let restaurants = [];
 
+  $("subscriptionStart").value = new Date().toLocaleDateString("en-CA");
+
   async function verifyAdmin() {
     const { data: { session } } = await client.auth.getSession();
 
@@ -145,7 +157,7 @@
     const [r, b, s] = await Promise.all([
       client.from("restaurants").select("id,name,slug,created_at").order("created_at", {ascending:false}),
       client.from("branches").select("id,restaurant_id,name"),
-      client.from("subscriptions").select("id,restaurant_id,plan_name,amount,status")
+      client.from("subscriptions").select("id,restaurant_id,plan_name,amount,status,starts_at,ends_at,created_at").order("created_at", {ascending:false})
     ]);
 
     if (r.error || b.error || s.error) {
@@ -170,6 +182,32 @@
         select.appendChild(option);
       });
     });
+
+    const subscriptionsList = $("subscriptionsList");
+    subscriptionsList.replaceChildren();
+    const statusNames = {active:"نشط", trial:"تجريبي", expired:"منتهي", cancelled:"ملغي"};
+    (s.data || []).forEach(sub => {
+      const restaurant = restaurants.find(item => item.id === sub.restaurant_id);
+      const div = document.createElement("div");
+      div.className = "item";
+      const title = document.createElement("strong");
+      title.textContent = (restaurant?.name || "مطعم غير معروف") + " — " + sub.plan_name;
+      div.appendChild(title);
+      const details = document.createElement("div");
+      details.className = "help";
+      const fmt = value => value ? new Date(value).toLocaleDateString("ar-SA") : "غير محدد";
+      details.textContent = "المبلغ: " + Number(sub.amount).toFixed(2) +
+        " ر.س | الحالة: " + (statusNames[sub.status] || sub.status) +
+        " | البداية: " + fmt(sub.starts_at) + " | النهاية: " + fmt(sub.ends_at);
+      div.appendChild(details);
+      subscriptionsList.appendChild(div);
+    });
+    if (!(s.data || []).length) {
+      const empty = document.createElement("p");
+      empty.className = "help";
+      empty.textContent = "لا توجد اشتراكات مسجلة.";
+      subscriptionsList.appendChild(empty);
+    }
 
     const list = $("restaurantsList");
     list.replaceChildren();
@@ -319,16 +357,23 @@
     const plan_name = $("planName").value.trim();
     const amount = Number($("amount").value);
     const status = $("subscriptionStatus").value;
+    const startValue = $("subscriptionStart").value;
+    const endValue = $("subscriptionEnd").value;
 
-    if (!restaurant_id || !plan_name || !Number.isFinite(amount) || amount < 0)
-      return showMessage("تحقق من بيانات الاشتراك.", true);
+    if (!restaurant_id || !plan_name || !Number.isFinite(amount) || amount < 0 || !startValue)
+      return showMessage("اختر المطعم واكتب نوع الاشتراك والمبلغ وتاريخ البداية.", true);
+    if (endValue && endValue < startValue)
+      return showMessage("تاريخ النهاية يجب أن يكون بعد تاريخ البداية أو مساويًا له.", true);
 
+    const starts_at = new Date(startValue + "T00:00:00").toISOString();
+    const ends_at = endValue ? new Date(endValue + "T23:59:59").toISOString() : null;
     const { error } = await client.from("subscriptions").insert({
-      restaurant_id, plan_name, amount, status
+      restaurant_id, plan_name, amount, status, starts_at, ends_at
     });
 
     if (error) return showMessage(error.message, true);
     $("amount").value = "";
+    $("subscriptionEnd").value = "";
     await loadData();
   };
 
