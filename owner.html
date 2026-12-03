@@ -883,8 +883,12 @@ $("restaurantSelect").addEventListener("change", async () => {
   const currentRestaurant = restaurants.find(r => r.id === selectedRestaurant);
   $("googleReviewUrl").value = currentRestaurant?.google_review_url || "";
   resetItemForm();
+  historyRows = [];
+  historyBranchNames = new Map();
   $("orderHistory").replaceChildren();
+  $("historySearch").value = "";
   $("historyMessage").textContent = "اختر التاريخ ثم اضغط عرض الطلبات.";
+  $("exportHistoryButton").disabled = true;
   await loadMenu();
 });
 
