@@ -226,6 +226,14 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 <div id="items"></div>
 
 <hr>
+<h3>سجل الطلبات السابقة</h3>
+<label for="historyDate">تاريخ الطلبات</label>
+<input id="historyDate" type="date">
+<button id="loadHistoryButton" type="button">عرض الطلبات</button>
+<div id="historyMessage" class="empty-state" style="margin-top:12px">اختر التاريخ ثم اضغط عرض الطلبات.</div>
+<div id="orderHistory"></div>
+
+<hr>
 <button id="logoutButton" class="red">تسجيل الخروج</button>
 </section>
 </main>
@@ -318,6 +326,77 @@ async function loadDashboard() {
 
   $("description").textContent = "تم تسجيل الدخول بنجاح.";
   await loadMenu();
+}
+
+function riyadhDateString() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Riyadh", year: "numeric", month: "2-digit", day: "2-digit"
+  }).format(new Date());
+}
+
+async function loadOrderHistory() {
+  const date = $("historyDate").value;
+  const box = $("orderHistory");
+  const status = $("historyMessage");
+  box.replaceChildren();
+  if (!date) {
+    status.textContent = "اختر التاريخ أولاً.";
+    return;
+  }
+
+  status.textContent = "جارٍ تحميل الطلبات...";
+  const {data: branches, error: branchError} = await client
+    .from("branches")
+    .select("id,name")
+    .eq("restaurant_id", selectedRestaurant);
+
+  if (branchError) {
+    status.textContent = "تعذر تحميل الفروع: " + branchError.message;
+    return;
+  }
+
+  const branchIds = (branches || []).map(branch => branch.id);
+  if (!branchIds.length) {
+    status.textContent = "لا توجد فروع لهذا المطعم.";
+    return;
+  }
+
+  const {data: rows, error} = await client
+    .from("orders")
+    .select("id,number,invoice_number,status,total_amount,order_day,branch_id")
+    .in("branch_id", branchIds)
+    .eq("order_day", date)
+    .order("number", {ascending: false});
+
+  if (error) {
+    status.textContent = "تعذر تحميل سجل الطلبات: " + error.message;
+    return;
+  }
+
+  if (!rows || !rows.length) {
+    status.textContent = "لا توجد طلبات في هذا التاريخ.";
+    return;
+  }
+
+  const branchNames = new Map((branches || []).map(branch => [branch.id, branch.name]));
+  status.textContent = "عدد الطلبات: " + rows.length;
+  rows.forEach(order => {
+    const card = document.createElement("article");
+    card.className = "category";
+    const title = document.createElement("strong");
+    title.textContent = "الطلب اليومي: " + order.number;
+    const invoice = document.createElement("p");
+    invoice.textContent = "رقم الفاتورة: " + (order.invoice_number || "لم تُسجّل");
+    const branch = document.createElement("p");
+    branch.textContent = "الفرع: " + (branchNames.get(order.branch_id) || "—");
+    const state = document.createElement("p");
+    const labels = {preparing:"قيد التحضير",ready:"جاهز",collected:"تم الاستلام",cancelled:"ملغي"};
+    state.textContent = "الحالة: " + (labels[order.status] || order.status || "—");
+    const total = document.createElement("p");
+    total.textContent = "الإجمالي: " + Number(order.total_amount || 0).toFixed(2) + " ر.س";
+    card.append(title, invoice, branch, state, total);
+    box.appendChild(card);
+  });
 }
 
 async function loadMenu() {
@@ -771,8 +850,13 @@ $("sendRecoveryButton").addEventListener("click", async () => {
 $("restaurantSelect").addEventListener("change", async () => {
   selectedRestaurant = $("restaurantSelect").value;
   resetItemForm();
+  $("orderHistory").replaceChildren();
+  $("historyMessage").textContent = "اختر التاريخ ثم اضغط عرض الطلبات.";
   await loadMenu();
 });
+
+$("historyDate").value = riyadhDateString();
+$("loadHistoryButton").addEventListener("click", loadOrderHistory);
 
 $("logoutButton").addEventListener("click", async () => {
   const {error} = await client.auth.signOut();
