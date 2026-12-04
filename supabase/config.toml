@@ -7,6 +7,3 @@ verify_jwt = true
 verify_jwt = false
 [functions.send-customer-push]
 verify_jwt = true
-
-[functions.manage-restaurant-cashiers]
-verify_jwt = true
