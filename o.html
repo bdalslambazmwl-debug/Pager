@@ -34,13 +34,18 @@ function ctx(){if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();i
 function alertMe(){
   if(!soundEnabled||!ac)return;
   try{
+    if(ac.state==='suspended')ac.resume();
     for(let i=0;i<3;i++){
-      const CFG=window.CFG;
-
-      o.frequency.value=880;g.gain.value=.22;o.connect(g);g.connect(ac.destination);
-      const start=ac.currentTime+i*.45;o.start(start);o.stop(start+.2);
+      const o=ac.createOscillator(),g=ac.createGain();
+      o.frequency.value=880;
+      g.gain.value=.22;
+      o.connect(g);
+      g.connect(ac.destination);
+      const start=ac.currentTime+i*.45;
+      o.start(start);
+      o.stop(start+.2);
     }
-    navigator.vibrate&&navigator.vibrate([200,120,200,120,200]);
+    if(navigator.vibrate)navigator.vibrate([200,120,200,120,200]);
   }catch(e){}
 }
 $('snd').onclick=()=>{
