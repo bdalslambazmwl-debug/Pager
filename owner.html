@@ -196,17 +196,6 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 <h3>مطاعمي</h3>
 <select id="restaurantSelect"></select>
 
-<h3>إدارة الكاشيرات</h3>
-<section class="restaurant" id="cashierManagement">
-  <form id="inviteCashierForm">
-    <label for="cashierEmail">البريد الإلكتروني للكاشير</label>
-    <input id="cashierEmail" type="email" inputmode="email" autocomplete="off" placeholder="cashier@example.com" required>
-    <button id="inviteCashierButton" class="green" type="submit">إضافة كاشير</button>
-  </form>
-  <p id="cashierMessage" aria-live="polite">يمكنك إضافة أكثر من كاشير لهذا المطعم.</p>
-  <div id="cashierList" aria-live="polite"></div>
-</section>
-
 <h3>إدارة الفروع</h3>
 <section class="restaurant" id="branchManagement">
   <form id="branchForm">
@@ -326,74 +315,6 @@ let branchReportExportRows = [];
 let historyBranchNames = new Map();
 let branches = [];
 let editingBranchId = null;
-
-async function loadCashiers() {
-  const container = $("cashierList");
-  const status = $("cashierMessage");
-  if (!container || !selectedRestaurant) return;
-  container.textContent = "جارٍ تحميل الكاشيرات...";
-  const {data, error} = await client.functions.invoke("manage-restaurant-cashiers", {
-    body: {action: "list", restaurant_id: selectedRestaurant}
-  });
-  if (error || data?.error) {
-    container.textContent = "تعذر تحميل الكاشيرات.";
-    status.textContent = data?.error || error?.message || "حدث خطأ غير متوقع.";
-    return;
-  }
-  const cashiers = data?.cashiers || [];
-  container.replaceChildren();
-  if (!cashiers.length) {
-    container.textContent = "لا يوجد كاشيرات مضافون لهذا المطعم حتى الآن.";
-    return;
-  }
-  cashiers.forEach(cashier => {
-    const card = document.createElement("div");
-    card.className = "category";
-    const email = document.createElement("strong");
-    email.textContent = cashier.email || "حساب كاشير";
-    const role = document.createElement("p");
-    role.textContent = "الصلاحية: كاشير";
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.className = "red";
-    remove.textContent = "إزالة الكاشير من المطعم";
-    remove.addEventListener("click", async () => {
-      if (!confirm("هل تريد إزالة هذا الكاشير من المطعم؟ لن يتم حذف حسابه الشخصي.")) return;
-      remove.disabled = true;
-      const result = await client.functions.invoke("manage-restaurant-cashiers", {
-        body: {action: "remove", restaurant_id: selectedRestaurant, user_id: cashier.user_id}
-      });
-      if (result.error || result.data?.error) {
-        remove.disabled = false;
-        status.textContent = result.data?.error || result.error?.message || "تعذرت إزالة الكاشير.";
-        return;
-      }
-      status.textContent = "تمت إزالة الكاشير من هذا المطعم.";
-      await loadCashiers();
-    });
-    card.append(email, role, remove);
-    container.appendChild(card);
-  });
-}
-
-$("inviteCashierForm").addEventListener("submit", async event => {
-  event.preventDefault();
-  const email = $("cashierEmail").value.trim().toLowerCase();
-  if (!email || !selectedRestaurant) return;
-  $("inviteCashierButton").disabled = true;
-  $("cashierMessage").textContent = "جارٍ إضافة الكاشير وإرسال الدعوة...";
-  const {data, error} = await client.functions.invoke("manage-restaurant-cashiers", {
-    body: {action: "invite", restaurant_id: selectedRestaurant, email}
-  });
-  $("inviteCashierButton").disabled = false;
-  if (error || data?.error) {
-    $("cashierMessage").textContent = data?.error || error?.message || "تعذرت إضافة الكاشير.";
-    return;
-  }
-  $("inviteCashierForm").reset();
-  $("cashierMessage").textContent = data?.message || "تمت إضافة الكاشير.";
-  await loadCashiers();
-});
 
 async function loadBranches() {
   const container = $("branches");
@@ -527,25 +448,17 @@ async function loadDashboard() {
   $("dashboard").hidden = false;
   $("description").textContent = "جارٍ تحميل مطاعمك...";
 
-  const {data: authData, error: authError} = await client.auth.getUser();
-  if (authError || !authData?.user) {
-    message("تعذر التحقق من حسابك. سجل الدخول مرة أخرى.");
-    showLogin();
+  const {data: idsData, error: idsError} =
+    await client.rpc("my_restaurants");
+
+  if (idsError) {
+    message("تعذر تحميل المطاعم: " + idsError.message);
     return;
   }
 
-  const {data: memberships, error: membershipError} = await client
-    .from("staff")
-    .select("restaurant_id")
-    .eq("user_id", authData.user.id)
-    .eq("role", "owner");
-
-  if (membershipError) {
-    message("تعذر التحقق من صلاحية مالك المطعم: " + membershipError.message);
-    return;
-  }
-
-  const ids = [...new Set((memberships || []).map(row => row.restaurant_id).filter(Boolean))];
+  const ids = (idsData || [])
+    .map(item => typeof item === "string" ? item : item.restaurant_id)
+    .filter(Boolean);
 
   if (!ids.length) {
     $("description").textContent = "لا يوجد مطعم مرتبط بهذا الحساب.";
@@ -578,7 +491,6 @@ async function loadDashboard() {
 
   $("description").textContent = "تم تسجيل الدخول بنجاح.";
   await loadBranches();
-  await loadCashiers();
   await loadMenu();
 }
 
@@ -1447,7 +1359,6 @@ $("restaurantSelect").addEventListener("change", async () => {
   $("exportHistoryButton").disabled = true;
   resetBranchForm();
   await loadBranches();
-  await loadCashiers();
   $("historyBranchSelect").value = "";
   await loadMenu();
 });
