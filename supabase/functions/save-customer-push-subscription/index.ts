@@ -51,7 +51,10 @@ Deno.serve(async (req: Request) => {
       .eq("token", token)
       .maybeSingle();
 
-    if (orderError) return respond({ error: "Could not verify order" }, 500);
+   if (orderError) {
+  console.error("Order lookup failed:", orderError.message, orderError.code);
+  return respond({ error: "Could not verify order" }, 500);
+} 
     if (!order) return respond({ error: "Order not found" }, 404);
 
     const { error: saveError } = await admin
@@ -62,7 +65,10 @@ Deno.serve(async (req: Request) => {
         subscription,
       }, { onConflict: "endpoint" });
 
-    if (saveError) return respond({ error: "Could not save notification subscription" }, 500);
+    if (saveError) {
+  console.error("Subscription save failed:", saveError.message, saveError.code, saveError.details);
+  return respond({ error: "Could not save notification subscription" }, 500);
+}
     return respond({ success: true });
   } catch {
     return respond({ error: "Invalid request" }, 400);
