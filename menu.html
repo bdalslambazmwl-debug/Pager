@@ -100,6 +100,9 @@ async function rpc(name,body){const r=await fetch(U+'/rest/v1/rpc/'+name,{method
 function renderMenu(){
  $('restaurant').textContent=data.restaurant.name;
  const branches=data.branches||[];$('branch').innerHTML=branches.map(b=>'<option value="'+esc(b.id)+'">'+esc(b.name)+'</option>').join('');$('branch').disabled=branches.length<2;
+ const savedBranch=localStorage.getItem('pager-menu-branch:'+slug);
+ if(branches.some(b=>b.id===savedBranch))$('branch').value=savedBranch;
+ $('branch').onchange=()=>{if($('branch').value)localStorage.setItem('pager-menu-branch:'+slug,$('branch').value)};
  const cats=data.categories||[];
  const visible=cats.map(c=>({...c,items:(c.items||[]).filter(i=>{
    const q=searchTerm.trim().toLocaleLowerCase('ar');
