@@ -5,3 +5,5 @@ verify_jwt = true
 
 [functions.save-customer-push-subscription]
 verify_jwt = false
+[functions.send-customer-push]
+verify_jwt = true
