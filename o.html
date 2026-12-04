@@ -29,33 +29,52 @@ const CFG=window.CFG;
 const U=CFG.url,K=CFG.key,$=i=>document.getElementById(i);
 const t=new URLSearchParams(location.search).get('t');
 let ac=null,last='',soundEnabled=localStorage.getItem('pager-customer-sound:'+t)==='1',reviewUrl=null;
+let alertTimer=null,alertStopped=localStorage.getItem('pager-customer-alert-stopped:'+t)==='1';
 $('snd').textContent=soundEnabled?'التنبيه محفوظ — اضغط لتشغيل الصوت':'فعّل التنبيه الصوتي';
-function ctx(){if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();return ac}
-function alertMe(){
-  if(!soundEnabled||!ac)return;
-  try{
-    if(ac.state==='suspended')ac.resume();
-    for(let i=0;i<3;i++){
-      const o=ac.createOscillator(),g=ac.createGain();
-      o.frequency.value=880;
-      g.gain.value=.22;
-      o.connect(g);
-      g.connect(ac.destination);
-      const start=ac.currentTime+i*.45;
-      o.start(start);
-      o.stop(start+.2);
-    }
-    if(navigator.vibrate)navigator.vibrate([200,120,200,120,200]);
-  }catch(e){}
-}
-$('snd').onclick=()=>{
-  if(!soundEnabled){soundEnabled=true;localStorage.setItem('pager-customer-sound:'+t,'1');}
-  if(soundEnabled&&(!ac||ac.state==='suspended')){
-    try{ctx();$('snd').textContent='إيقاف التنبيه الصوتي';if(last==='ready')alertMe();}
-    catch(e){$('snd').textContent='اضغط لتشغيل التنبيه الصوتي';}
-    return;
+function ctx(){if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();return ac}
+function playFiveBeeps(){
+  if(!ac||ac.state!=='running')return;
+  for(let i=0;i<5;i++){
+    const o=ac.createOscillator(),g=ac.createGain();
+    o.type='sine';o.frequency.value=880;
+    g.gain.setValueAtTime(.18,ac.currentTime+i*.55);
+    o.connect(g);g.connect(ac.destination);
+    const start=ac.currentTime+i*.55;o.start(start);o.stop(start+.28);
   }
-  soundEnabled=false;localStorage.setItem('pager-customer-sound:'+t,'0');$('snd').textContent='فعّل التنبيه الصوتي';
+  if(navigator.vibrate)navigator.vibrate([180,100,180,100,180,100,180,100,180]);
+}
+function stopAlert(){
+  if(alertTimer){clearInterval(alertTimer);alertTimer=null;}
+  if(navigator.vibrate)navigator.vibrate(0);
+}
+function startAlert(){
+  if(!soundEnabled||!ac||ac.state!=='running'||alertStopped||last!=='ready'||alertTimer)return;
+  playFiveBeeps();
+  alertTimer=setInterval(playFiveBeeps,4000);
+  $('snd').textContent='إيقاف التنبيه';
+}
+$('snd').onclick=async()=>{
+  try{
+    if(!soundEnabled){
+      soundEnabled=true;localStorage.setItem('pager-customer-sound:'+t,'1');
+    }
+    const audio=ctx();
+    if(audio.state==='suspended')await audio.resume();
+    if(last==='ready'){
+      if(alertTimer){
+        stopAlert();alertStopped=true;
+        localStorage.setItem('pager-customer-alert-stopped:'+t,'1');
+        $('snd').textContent='تم إيقاف التنبيه';
+      }else{
+        alertStopped=false;
+        localStorage.removeItem('pager-customer-alert-stopped:'+t);
+        startAlert();
+      }
+    }else{
+      playFiveBeeps();
+      $('snd').textContent='التنبيه الصوتي مفعّل';
+    }
+  }catch(e){$('snd').textContent='اضغط مرة أخرى لتفعيل الصوت';}
 };
 $('googleReview').onclick=()=>{if(reviewUrl)window.open(reviewUrl,'_blank','noopener,noreferrer')};
 async function loadGoogleReviewUrl(){
@@ -77,8 +96,13 @@ function render(o){
   const m={preparing:'جاري تحضير طلبك',ready:'طلبك جاهز، تفضّل بالاستلام',collected:'تم استلام الطلب، شكراً لك',cancelled:'تم إلغاء الطلب'};
   $('s').textContent=m[o.status]||'';
   $('googleReview').hidden=!(o.status==='collected'&&reviewUrl);
-  if(o.status==='ready'&&last!=='ready')alertMe();
+  if(o.status!=='ready'&&last==='ready'){stopAlert();alertStopped=false;localStorage.removeItem('pager-customer-alert-stopped:'+t);}
   last=o.status;
+  if(o.status==='ready'){
+    if(alertStopped){$('snd').textContent='تم إيقاف التنبيه';}
+    else if(soundEnabled&&ac&&ac.state==='running')startAlert();
+    else $('snd').textContent=soundEnabled?'التنبيه محفوظ — اضغط لتشغيل الصوت':'فعّل التنبيه الصوتي';
+  }else if(soundEnabled){$('snd').textContent='التنبيه الصوتي مفعّل';}
 }
 async function poll(){
   try{
