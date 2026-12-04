@@ -443,6 +443,24 @@ function showRecovery() {
 }
 
 async function loadDashboard() {
+  const {data: currentUserData, error: currentUserError} = await client.auth.getUser();
+  if (currentUserError || !currentUserData?.user) {
+    showLogin();
+    message("تعذر التحقق من حسابك.");
+    return;
+  }
+
+  const {data: memberships, error: membershipError} = await client
+    .from("staff")
+    .select("role")
+    .eq("user_id", currentUserData.user.id);
+
+  if (membershipError || !(memberships || []).some(item => item.role === "owner")) {
+    showLogin();
+    message("هذه الصفحة مخصصة لمالك المطعم فقط.");
+    return;
+  }
+
   $("loginForm").hidden = true;
   $("passwordForm").hidden = true;
   $("dashboard").hidden = false;
