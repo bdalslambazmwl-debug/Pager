@@ -99,18 +99,18 @@ $('branchSelect').onchange=()=>{
   load();
 };
 function enableAudio(){if(!audioCtx)audioCtx=new(window.AudioContext||window.webkitAudioContext)();return audioCtx}
-function playTestBeep(){
-  const o=audioCtx.createOscillator(),g=audioCtx.createGain();
-  o.type='sine';o.frequency.value=880;g.gain.setValueAtTime(.18,audioCtx.currentTime);
-  o.connect(g);g.connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+.35);
-}
-function playThreeBeeps(){
-  if(!soundEnabled||!audioCtx)return;
-  for(let i=0;i<3;i++){
+function playFiveBeeps(){
+  if(!audioCtx)return;
+  for(let i=0;i<5;i++){
     const o=audioCtx.createOscillator(),g=audioCtx.createGain();
-    o.frequency.value=880;g.gain.value=.22;o.connect(g);g.connect(audioCtx.destination);
-    const start=audioCtx.currentTime+i*.45;o.start(start);o.stop(start+.2);
+    o.type='sine';o.frequency.value=880;g.gain.setValueAtTime(.18,audioCtx.currentTime+i*.55);
+    o.connect(g);g.connect(audioCtx.destination);
+    const start=audioCtx.currentTime+i*.55;o.start(start);o.stop(start+.28);
   }
+}
+function playFiveAlertBeeps(){
+  if(!soundEnabled||!audioCtx||audioCtx.state!=='running')return;
+  playFiveBeeps();
 }
 $('soundToggle').onclick=async()=>{
   if(soundEnabled&&audioCtx&&audioCtx.state==='running'){
@@ -121,7 +121,7 @@ $('soundToggle').onclick=async()=>{
   try{
     const ac=enableAudio();
     if(ac.state==='suspended')await ac.resume();
-    playTestBeep();
+    playFiveBeeps();
     $('soundToggle').textContent='إيقاف التنبيه الصوتي';
   }catch(e){
     $('soundToggle').textContent='تعذر تشغيل الصوت — اضغط مرة أخرى';
@@ -134,7 +134,7 @@ async function load(){
     else {
       const hasNew=latest.some(o=>!knownOrderIds.has(o.id));
       knownOrderIds=new Set(latest.map(o=>o.id));
-      if(hasNew)playThreeBeeps();
+      if(hasNew)playFiveAlertBeeps();
     }
     orders=latest;
     await Promise.all(orders.map(async o=>{
