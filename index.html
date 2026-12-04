@@ -80,16 +80,21 @@ async function start(){
     branchList=await api('/rest/v1/branches?select=id,name&restaurant_id=eq.'+st[0].restaurant_id+'&order=created_at.asc');
     if(!branchList.length)throw new Error('لا يوجد فرع لهذا المطعم');
     ctx={rid:st[0].restaurant_id,bid:branchList[0].id};
+    const savedBranch=localStorage.getItem('pager-cashier-branch:'+ctx.rid);
+    if(branchList.some(x=>x.id===savedBranch))ctx.bid=savedBranch;
+    soundEnabled=localStorage.getItem('pager-cashier-sound:'+ctx.rid)==='1';
     $('rn').textContent=st[0].restaurants.name;
     $('branchSelect').innerHTML=branchList.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join('');
-    $('branchSelect').value=ctx.bid;$('bn').textContent=branchList[0].name;
+    $('branchSelect').value=ctx.bid;
+    $('bn').textContent=(branchList.find(x=>x.id===ctx.bid)||branchList[0]).name;
+    $('soundToggle').textContent=soundEnabled?'التنبيه محفوظ — اضغط لتشغيل الصوت':'تفعيل التنبيه الصوتي';
     show('app');load();clearInterval(tm);tm=setInterval(load,4000);
   }catch(e){$('err').textContent=e.message;show('login')}
 }
 $('branchSelect').onchange=()=>{
   const selected=branchList.find(x=>x.id===$('branchSelect').value);
   if(!selected)return;
-  ctx.bid=selected.id;$('bn').textContent=selected.name;
+  ctx.bid=selected.id;localStorage.setItem('pager-cashier-branch:'+ctx.rid,ctx.bid);$('bn').textContent=selected.name;
   knownOrderIds=null;orders=[];$('list').innerHTML='<p class="empty">جاري تحميل طلبات هذا الفرع...</p>';
   load();
 };
@@ -103,9 +108,13 @@ function playThreeBeeps(){
   }
 }
 $('soundToggle').onclick=()=>{
-  soundEnabled=!soundEnabled;
-  if(soundEnabled){try{enableAudio();$('soundToggle').textContent='إيقاف التنبيه الصوتي'}catch(e){soundEnabled=false;$('soundToggle').textContent='تعذر تفعيل الصوت'}}
-  else $('soundToggle').textContent='تفعيل التنبيه الصوتي';
+  if(!soundEnabled){soundEnabled=true;localStorage.setItem('pager-cashier-sound:'+ctx.rid,'1');}
+  if(soundEnabled&&(!audioCtx||audioCtx.state==='suspended')){
+    try{enableAudio();$('soundToggle').textContent='إيقاف التنبيه الصوتي';}
+    catch(e){$('soundToggle').textContent='اضغط لتشغيل التنبيه الصوتي';}
+    return;
+  }
+  soundEnabled=false;localStorage.setItem('pager-cashier-sound:'+ctx.rid,'0');$('soundToggle').textContent='تفعيل التنبيه الصوتي';
 };
 async function load(){
   try{
