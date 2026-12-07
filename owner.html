@@ -462,6 +462,14 @@ async function loadDashboard() {
 
   if (!ids.length) {
     $("description").textContent = "لا يوجد مطعم مرتبط بهذا الحساب.";
+    $("dashboard").hidden = true;
+    return;
+  }
+
+  if (ids.length !== 1) {
+    $("dashboard").hidden = true;
+    $("description").textContent = "هذا الحساب مرتبط بأكثر من مطعم. حفاظًا على فصل حسابات الملاك، تم إيقاف لوحة الإدارة لهذا الحساب. تواصل مع مدير المنصة لتخصيص حساب مستقل لكل مطعم.";
+    message("تعذر فتح لوحة المالك: يجب أن يرتبط الحساب بمطعم واحد فقط.");
     return;
   }
 
