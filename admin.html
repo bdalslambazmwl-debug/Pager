@@ -82,11 +82,12 @@
 
     <section>
       <h3>إنشاء حساب مالك مطعم</h3>
-      <p class="help">سيتم إرسال دعوة إلى البريد الإلكتروني لمالك المطعم المحدد.</p>
+      <p class="help">ينشئ رابط دعوة آمنًا للمالك دون إرسال بريد إلكتروني. انسخ الرابط وأرسله له بنفسك.</p>
       <select id="ownerRestaurant"></select>
       <input id="ownerEmail" type="email" placeholder="البريد الإلكتروني للمالك">
-      <button id="addOwnerBtn">إرسال دعوة المالك</button>
+      <button id="addOwnerBtn">إنشاء رابط دعوة المالك</button>
       <div id="ownerMessage"></div>
+      <div id="ownerInviteLink"></div>
     </section>
 
     <section id="subscriptionsSection">
@@ -477,6 +478,7 @@
     const email = $("ownerEmail").value.trim();
 
     $("ownerMessage").textContent = "";
+    $("ownerInviteLink").replaceChildren();
 
     if (!restaurant_id || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       $("ownerMessage").textContent = "اختر مطعمًا وأدخل بريدًا إلكترونيًا صحيحًا.";
@@ -493,7 +495,7 @@
 
     const button = $("addOwnerBtn");
     button.disabled = true;
-    button.textContent = "جاري إرسال الدعوة...";
+    button.textContent = "جاري إنشاء الرابط...";
 
     try {
       const response = await fetch(
@@ -518,16 +520,56 @@
         return;
       }
 
-      $("ownerMessage").textContent =
-        "تم إنشاء ربط المالك بنجاح وإرسال الدعوة إلى البريد الإلكتروني.";
+      if (!result.invite_url) {
+        $("ownerMessage").textContent = "تم إنشاء الربط لكن لم يصل رابط الدعوة من الخادم.";
+        return;
+      }
 
+      $("ownerMessage").textContent =
+        "تم ربط المالك بنجاح. انسخ رابط الدعوة وأرسله له مباشرة.";
+
+      const linkBox = document.createElement("div");
+      linkBox.className = "panel";
+      linkBox.style.marginTop = "10px";
+
+      const linkInput = document.createElement("input");
+      linkInput.type = "url";
+      linkInput.readOnly = true;
+      linkInput.value = result.invite_url;
+      linkInput.setAttribute("aria-label", "رابط دعوة المالك");
+
+      const copyButton = document.createElement("button");
+      copyButton.type = "button";
+      copyButton.className = "secondary";
+      copyButton.textContent = "نسخ رابط الدعوة";
+      copyButton.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(result.invite_url);
+          $("ownerMessage").textContent = "تم نسخ الرابط. أرسله للمالك مباشرة.";
+        } catch {
+          linkInput.focus();
+          linkInput.select();
+          $("ownerMessage").textContent = "حدد الرابط وانسخه يدويًا.";
+        }
+      };
+
+      const openLink = document.createElement("a");
+      openLink.href = result.invite_url;
+      openLink.target = "_blank";
+      openLink.rel = "noopener noreferrer";
+      openLink.textContent = "فتح رابط الدعوة";
+      openLink.style.display = "block";
+      openLink.style.marginTop = "8px";
+
+      linkBox.append(linkInput, copyButton, openLink);
+      $("ownerInviteLink").appendChild(linkBox);
       $("ownerEmail").value = "";
     } catch (error) {
       $("ownerMessage").textContent =
         "تعذر الاتصال بالدالة: " + error.message;
     } finally {
       button.disabled = false;
-      button.textContent = "إرسال دعوة المالك";
+      button.textContent = "إنشاء رابط دعوة المالك";
     }
   };
 
