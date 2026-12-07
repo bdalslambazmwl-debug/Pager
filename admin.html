@@ -514,9 +514,14 @@
       const result = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        $("ownerMessage").textContent =
-          result.error || result.message ||
-          `تعذر إنشاء المالك. رمز الاستجابة: ${response.status}`;
+        const detail = [
+          result.error || result.message || "تعذر إنشاء المالك",
+          result.details ? "التفاصيل: " + result.details : "",
+          result.code ? "رمز الخطأ: " + result.code : "",
+          result.restaurant_id ? "معرّف المطعم: " + result.restaurant_id : "",
+          "HTTP " + response.status
+        ].filter(Boolean).join(" — ");
+        $("ownerMessage").textContent = detail;
         return;
       }
 
