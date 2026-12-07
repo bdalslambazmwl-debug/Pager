@@ -55,6 +55,11 @@
       <h3>إضافة مطعم</h3>
       <input id="restaurantName" placeholder="اسم المطعم">
       <input id="restaurantSlug" placeholder="رابط المطعم المختصر بالإنجليزية">
+      <label for="restaurantMode">نوع نظام المطعم</label>
+      <select id="restaurantMode">
+        <option value="online_cashier">طلبات إلكترونية + كاشير</option>
+        <option value="cashier_only">كاشير فقط</option>
+      </select>
       <button id="addRestaurantBtn">إضافة المطعم</button>
     </section>
 
@@ -202,7 +207,7 @@
     showMessage("جاري تحميل البيانات...");
 
     const [r, b, s, p] = await Promise.all([
-      client.from("restaurants").select("id,name,slug,created_at").order("created_at", {ascending:false}),
+      client.from("restaurants").select("id,name,slug,system_mode,created_at").order("created_at", {ascending:false}),
       client.from("branches").select("id,restaurant_id,name"),
       client.from("subscriptions").select("id,restaurant_id,plan_name,amount,status,starts_at,ends_at,created_at").order("created_at", {ascending:false}),
       client.from("subscription_payments").select("id,restaurant_id,subscription_id,amount,payment_date,payment_method,reference_number,notes,status,created_at").order("payment_date", {ascending:false})
@@ -348,6 +353,31 @@
       const restaurantBranches = (b.data || []).filter(
         branch => branch.restaurant_id === item.id
       );
+      const modeLine = document.createElement("div");
+      modeLine.className = "help";
+      modeLine.style.marginTop = "8px";
+      modeLine.textContent = "النظام الحالي: " +
+        (item.system_mode === "cashier_only" ? "كاشير فقط" : "طلبات إلكترونية + كاشير");
+      div.appendChild(modeLine);
+
+      const modeSelect = document.createElement("select");
+      modeSelect.dataset.modeFor = item.id;
+      modeSelect.innerHTML =
+        '<option value="online_cashier">طلبات إلكترونية + كاشير</option>' +
+        '<option value="cashier_only">كاشير فقط</option>';
+      modeSelect.value = item.system_mode || "online_cashier";
+      div.appendChild(modeSelect);
+
+      const saveMode = document.createElement("button");
+      saveMode.type = "button";
+      saveMode.className = "secondary";
+      saveMode.dataset.saveMode = item.id;
+      saveMode.textContent = "حفظ نوع النظام";
+      div.appendChild(saveMode);
+
+      const restaurantBranches = (b.data || []).filter(
+        branch => branch.restaurant_id === item.id
+      );
       const branchLine = document.createElement("div");
       branchLine.className = "help";
       branchLine.style.marginTop = "8px";
@@ -394,11 +424,28 @@
       return;
     }
 
-    const { error } = await client.from("restaurants").insert({name, slug});
+    const system_mode = $("restaurantMode").value || "online_cashier";
+    const { error } = await client.from("restaurants").insert({name, slug, system_mode});
     if (error) return showMessage(error.message, true);
 
     $("restaurantName").value = "";
     $("restaurantSlug").value = "";
+    await loadData();
+  };
+
+  $("restaurantsList").onclick = async event => {
+    const button = event.target.closest("[data-save-mode]");
+    if (!button) return;
+    const restaurantId = button.dataset.saveMode;
+    const select = $("restaurantsList").querySelector('[data-mode-for="' + restaurantId + '"]');
+    if (!select) return;
+    button.disabled = true;
+    const { error } = await client.from("restaurants")
+      .update({system_mode: select.value})
+      .eq("id", restaurantId);
+    button.disabled = false;
+    if (error) return showMessage("تعذر حفظ نوع النظام: " + error.message, true);
+    showMessage("تم تحديث نوع نظام المطعم.");
     await loadData();
   };
 
