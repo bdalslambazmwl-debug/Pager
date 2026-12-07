@@ -21,6 +21,10 @@
     .stat{background:#eef2f5;padding:15px;border-radius:8px;flex:1;min-width:100px}
     #message{padding:10px;color:#9b2525}
     .help{color:#687684;font-size:14px}
+    .quick-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}
+    .quick-nav a{display:block;text-align:center;text-decoration:none;background:#eef2f5;color:#17212b;padding:12px 8px;border-radius:8px;font-weight:bold}
+    section[id]{scroll-margin-top:14px}
+    @media(min-width:600px){.quick-nav{grid-template-columns:repeat(4,minmax(0,1fr))}}
   </style>
 </head>
 <body>
@@ -49,6 +53,12 @@
       </div>
       <button id="refreshBtn">تحديث البيانات</button>
       <div id="message"></div>
+      <nav class="quick-nav" aria-label="التنقل السريع">
+        <a href="#restaurantsSection">المطاعم</a>
+        <a href="#branchesSection">الفروع</a>
+        <a href="#subscriptionsSection">الاشتراكات</a>
+        <a href="#paymentsSection">المدفوعات</a>
+      </nav>
     </section>
 
     <section>
@@ -63,7 +73,7 @@
       <button id="addRestaurantBtn">إضافة المطعم</button>
     </section>
 
-    <section>
+    <section id="branchesSection">
       <h3>إضافة فرع</h3>
       <select id="branchRestaurant"></select>
       <input id="branchName" placeholder="اسم الفرع">
@@ -79,7 +89,7 @@
       <div id="ownerMessage"></div>
     </section>
 
-    <section>
+    <section id="subscriptionsSection">
       <h3>إضافة اشتراك</h3>
       <select id="subscriptionRestaurant"></select>
       <input id="planName" value="شهري" placeholder="نوع الاشتراك">
@@ -103,7 +113,7 @@
       <div id="subscriptionsList"></div>
     </section>
 
-    <section>
+    <section id="paymentsSection">
       <h3>تسجيل دفعة اشتراك</h3>
       <p class="help">يسجل هذا القسم الدفعات الفعلية فقط، ولا يغيّر مبلغ الاشتراك أو حالته.</p>
       <select id="paymentRestaurant"></select>
@@ -132,7 +142,7 @@
       <div id="paymentsList"></div>
     </section>
 
-    <section>
+    <section id="restaurantsSection">
       <h3>المطاعم المسجلة</h3>
       <div id="restaurantsList"></div>
     </section>
