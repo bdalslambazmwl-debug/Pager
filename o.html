@@ -55,25 +55,16 @@ function startAlert(){
 }
 $('snd').onclick=async()=>{
   try{
-    if(!soundEnabled){
-      soundEnabled=true;localStorage.setItem('pager-customer-sound:'+t,'1');
+    if(alertTimer){
+      stopAlert();alertStopped=true;
+      localStorage.setItem('pager-customer-alert-stopped:'+t,'1');
+      $('snd').textContent='تم إيقاف التنبيه';
+      return;
     }
+    soundEnabled=true;localStorage.setItem('pager-customer-sound:'+t,'1');
     const audio=ctx();
     if(audio.state==='suspended')await audio.resume();
-    if(last==='ready'){
-      if(alertTimer){
-        stopAlert();alertStopped=true;
-        localStorage.setItem('pager-customer-alert-stopped:'+t,'1');
-        $('snd').textContent='تم إيقاف التنبيه';
-      }else{
-        alertStopped=false;
-        localStorage.removeItem('pager-customer-alert-stopped:'+t);
-        startAlert();
-      }
-    }else{
-      playFiveBeeps();
-      $('snd').textContent='التنبيه الصوتي مفعّل';
-    }
+    $('snd').textContent=last==='ready'?'الصوت مفعّل — لن يصدر إلا عند جاهزية طلب جديد':'التنبيه الصوتي مفعّل';
   }catch(e){$('snd').textContent='اضغط مرة أخرى لتفعيل الصوت';}
 };
 $('googleReview').onclick=()=>{if(reviewUrl)window.open(reviewUrl,'_blank','noopener,noreferrer')};
@@ -92,6 +83,7 @@ async function loadGoogleReviewUrl(){
 }
 function render(o){
   if(!o){document.body.className='gone';$('n').textContent='-';$('s').textContent='لم نجد هذا الطلب. تأكد من الرمز.';$('googleReview').hidden=true;return}
+  const becameReady=o.status==='ready'&&last!=='ready';
   document.body.className=o.status;$('n').textContent=o.invoice_number||'—';
   const m={preparing:'جاري تحضير طلبك',ready:'طلبك جاهز، تفضّل بالاستلام',collected:'تم استلام الطلب، شكراً لك',cancelled:'تم إلغاء الطلب'};
   $('s').textContent=m[o.status]||'';
@@ -100,8 +92,8 @@ function render(o){
   last=o.status;
   if(o.status==='ready'){
     if(alertStopped){$('snd').textContent='تم إيقاف التنبيه';}
-    else if(soundEnabled&&ac&&ac.state==='running')startAlert();
-    else $('snd').textContent=soundEnabled?'التنبيه محفوظ — اضغط لتشغيل الصوت':'فعّل التنبيه الصوتي';
+    else if(becameReady&&soundEnabled&&ac&&ac.state==='running')startAlert();
+    else $('snd').textContent=soundEnabled?'التنبيه مفعّل — يصدر الصوت عند جاهزية الطلب':'فعّل التنبيه الصوتي';
   }else if(soundEnabled){$('snd').textContent='التنبيه الصوتي مفعّل';}
 }
 async function poll(){
