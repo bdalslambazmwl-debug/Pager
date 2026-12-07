@@ -76,15 +76,34 @@ Deno.serve(async (req: Request) => {
       return respond({ error: "Restaurant not found" }, 404);
     }
 
-    // Create a one-time invitation URL without sending an email.
-    const { data: invitation, error: inviteError } =
-      await adminClient.auth.admin.generateLink({
-        type: "invite",
+    // Create an invitation URL without sending email. If this account was
+    // created by an earlier invitation attempt, issue a magic link instead.
+    let invitation;
+    let inviteError;
+    let createdNewUser = false;
+
+    const inviteResult = await adminClient.auth.admin.generateLink({
+      type: "invite",
+      email,
+      options: {
+        redirectTo: "https://pager-order-git-feature-restaurant-operating-modes-pager5.vercel.app/owner.html",
+      },
+    });
+    invitation = inviteResult.data;
+    inviteError = inviteResult.error;
+    createdNewUser = !inviteError;
+
+    if (inviteError && /already registered|already been registered|user already/i.test(inviteError.message)) {
+      const magicResult = await adminClient.auth.admin.generateLink({
+        type: "magiclink",
         email,
         options: {
           redirectTo: "https://pager-order-git-feature-restaurant-operating-modes-pager5.vercel.app/owner.html",
         },
       });
+      invitation = magicResult.data;
+      inviteError = magicResult.error;
+    }
 
     if (inviteError || !invitation?.user || !invitation?.properties?.action_link) {
       return respond({
@@ -99,7 +118,9 @@ Deno.serve(async (req: Request) => {
     }, { onConflict: "user_id,restaurant_id" });
 
     if (staffError) {
-      await adminClient.auth.admin.deleteUser(invitation.user.id);
+      if (createdNewUser) {
+        await adminClient.auth.admin.deleteUser(invitation.user.id);
+      }
       return respond({ error: "Could not link owner to restaurant: " + staffError.message }, 500);
     }
 
