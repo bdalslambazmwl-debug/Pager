@@ -507,8 +507,8 @@
       if (status === null) return;
       const amount = Number(amountText);
       if (!plan_name.trim() || !Number.isFinite(amount) || amount < 0 ||
-          !/^\\d{4}-\\d{2}-\\d{2}$/.test(startText) ||
-          (endText && !/^\\d{4}-\\d{2}-\\d{2}$/.test(endText)) ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(startText) ||
+          (endText && !/^\d{4}-\d{2}-\d{2}$/.test(endText)) ||
           (endText && endText < startText) ||
           !["active","trial","expired","cancelled"].includes(status)) {
         return showMessage("تحقق من نوع الاشتراك والمبلغ والتواريخ والحالة.", true);
