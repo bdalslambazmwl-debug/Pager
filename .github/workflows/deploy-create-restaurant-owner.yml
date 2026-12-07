@@ -1,0 +1,24 @@
+name: Deploy Create Restaurant Owner Function
+
+on:
+  push:
+    branches:
+      - feature/restaurant-operating-modes
+    paths:
+      - "supabase/functions/create-restaurant-owner/**"
+      - ".github/workflows/deploy-create-restaurant-owner.yml"
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+
+      - name: Deploy owner invitation function
+        run: supabase functions deploy create-restaurant-owner --project-ref vssbdzwvztgvwlxbsjym
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
