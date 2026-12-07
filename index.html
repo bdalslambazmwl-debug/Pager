@@ -49,6 +49,12 @@ header button{width:auto;margin:0;padding:8px 14px}
   <header><div><strong id="rn"></strong><br><small id="bn"></small></div><button id="out">خروج</button></header>
   <label for="branchSelect">اختر الفرع</label>
   <select id="branchSelect" style="font:inherit;border:1px solid var(--line);border-radius:10px;padding:14px;width:100%;margin-top:10px;background:#fff"></select>
+  <section id="cashierOnlyCreate" class="hide" style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:12px">
+    <strong>إنشاء طلب برقم فاتورة POS</strong>
+    <input id="newInvoiceNumber" type="text" maxlength="80" autocomplete="off" placeholder="أدخل رقم الفاتورة" style="box-sizing:border-box;width:100%;padding:12px;margin:8px 0;border:1px solid var(--line);border-radius:9px;font:inherit">
+    <button id="createInvoiceOrder" type="button">إنشاء الطلب وإظهار QR</button>
+    <div id="createOrderMessage" class="invoice-hint"></div>
+  </section>
   <button id="soundToggle" type="button">تفعيل التنبيه الصوتي</button>
   <div id="list"></div>
 </section>
@@ -75,11 +81,12 @@ async function api(p,o={}){
 }
 async function start(){
   try{
-    const st=await api('/rest/v1/staff?select=restaurant_id,restaurants(name)&limit=1');
+    const st=await api('/rest/v1/staff?select=restaurant_id,restaurants(name,system_mode)&limit=1');
     if(!st.length)throw new Error('هذا الحساب غير مربوط بمطعم');
     branchList=await api('/rest/v1/branches?select=id,name&restaurant_id=eq.'+st[0].restaurant_id+'&order=created_at.asc');
     if(!branchList.length)throw new Error('لا يوجد فرع لهذا المطعم');
-    ctx={rid:st[0].restaurant_id,bid:branchList[0].id};
+    ctx={rid:st[0].restaurant_id,bid:branchList[0].id,mode:st[0].restaurants.system_mode||'online_cashier'};
+    $('cashierOnlyCreate').classList.toggle('hide',ctx.mode!=='cashier_only');
     const savedBranch=localStorage.getItem('pager-cashier-branch:'+ctx.rid);
     if(branchList.some(x=>x.id===savedBranch))ctx.bid=savedBranch;
     soundEnabled=localStorage.getItem('pager-cashier-sound:'+ctx.rid)==='1';
@@ -143,6 +150,26 @@ async function load(){
     draw();
   }catch(e){}
 }
+$('createInvoiceOrder').onclick=async()=>{
+  const invoice=$('newInvoiceNumber').value.trim();
+  if(!invoice){$('createOrderMessage').textContent='رقم الفاتورة مطلوب.';$('newInvoiceNumber').focus();return}
+  const button=$('createInvoiceOrder');button.disabled=true;
+  $('createOrderMessage').textContent='جارٍ إنشاء الطلب...';
+  try{
+    const result=await api('/rest/v1/rpc/create_cashier_only_order',{
+      method:'POST',
+      body:JSON.stringify({p_branch_id:ctx.bid,p_invoice_number:invoice})
+    });
+    if(!result||!result.token||!result.order_id)throw new Error('لم يصل رمز متابعة الطلب.');
+    $('newInvoiceNumber').value='';
+    $('createOrderMessage').textContent='تم إنشاء الطلب رقم '+result.number+'.';
+    await load();
+    const created=orders.find(o=>o.id===result.order_id);
+    if(created)showQR(created);
+  }catch(e){
+    $('createOrderMessage').textContent='تعذر إنشاء الطلب: '+e.message;
+  }finally{button.disabled=false}
+};
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function draw(){
   const L=$('list');
@@ -153,7 +180,7 @@ function draw(){
   const activeEnd=activeId?active.selectionEnd:null;
   if(!orders.length){L.innerHTML='<p class="empty">لا توجد طلبات نشطة حالياً.</p>';return}
   L.innerHTML=orders.map(o=>{
-    const customerInfo='<div class="customer-order-info">'+(o.table_number?'<div>🪑 الطاولة: <b>'+esc(o.table_number)+'</b></div>':'')+(o.customer_phone?'<div>📞 جوال العميل: <b>'+esc(o.customer_phone)+'</b></div>':'')+'</div>';const detail=o.itemsError?'<small>تفاصيل الأصناف ستظهر بعد تفعيل تحديث قاعدة البيانات.</small>':(o.items||[]).map(i=>'<div>'+esc(i.item_name)+' × '+Number(i.quantity)+' <small>('+Number(i.line_total).toFixed(2)+' ر.س)</small></div>').join('')||'<small>لا توجد تفاصيل أصناف لهذا الطلب.</small>';
+    const customerInfo='<div class="customer-order-info">'+(o.table_number?'<div>🪑 الطاولة: <b>'+esc(o.table_number)+'</b></div>':'')+(o.customer_phone?'<div>📞 جوال العميل: <b>'+esc(o.customer_phone)+'</b></div>':'')+'</div>';const detail=o.itemsError?'<small>تفاصيل الأصناف ستظهر بعد تفعيل تحديث قاعدة البيانات.</small>':(o.items||[]).map(i=>'<div>'+esc(i.item_name)+' × '+Number(i.quantity)+' <small>('+Number(i.line_total).toFixed(2)+' ر.س)</small></div>').join('')||(ctx.mode==='cashier_only'?'<small>طلب كاشير — لا توجد أصناف إلكترونية.</small>':'<small>لا توجد تفاصيل أصناف لهذا الطلب.</small>');
     return '<div class="order '+(o.status==='ready'?'ready':'')+'"><div class="row"><b>'+Number(o.number)+'</b><span>'+(o.status==='ready'?'جاهز':'قيد التحضير')+'</span><button data-a="qr" data-i="'+o.id+'">QR</button>'+(o.status==='ready'?'<button class="p" data-a="done" data-i="'+o.id+'">تم الاستلام</button>':'<button class="p" data-a="ready" data-i="'+o.id+'">جاهز</button>')+'</div><div class="invoice-box"><input id="inv-'+o.id+'" type="text" inputmode="numeric" placeholder="رقم الفاتورة الذي يكتبه الكاشير" value="'+esc(o.invoice_number||'')+'"><button data-a="saveInvoice" data-i="'+o.id+'">حفظ الفاتورة</button></div><div class="invoice-hint">رقم الطلب اليومي: '+Number(o.number)+' — مستقل عن رقم الفاتورة</div><div class="details">'+customerInfo+detail+'<strong>الإجمالي: '+Number(o.total_amount||0).toFixed(2)+' ر.س</strong></div></div>';
   }).join('');
   if(activeId){
