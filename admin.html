@@ -375,9 +375,6 @@
       saveMode.textContent = "حفظ نوع النظام";
       div.appendChild(saveMode);
 
-      const restaurantBranches = (b.data || []).filter(
-        branch => branch.restaurant_id === item.id
-      );
       const branchLine = document.createElement("div");
       branchLine.className = "help";
       branchLine.style.marginTop = "8px";
