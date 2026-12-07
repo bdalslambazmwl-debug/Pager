@@ -81,8 +81,8 @@ async function api(p,o={}){
 }
 async function start(){
   try{
-    const st=await api('/rest/v1/staff?select=restaurant_id,restaurants(name,system_mode)&limit=1');
-    if(!st.length)throw new Error('هذا الحساب غير مربوط بمطعم');
+    const st=await api('/rest/v1/staff?select=restaurant_id,role,restaurants(name,system_mode)&role=eq.cashier&limit=1');
+    if(!st.length || st[0].role!=='cashier')throw new Error('هذا الحساب غير مخصص لدخول الكاشير');
     branchList=await api('/rest/v1/branches?select=id,name&restaurant_id=eq.'+st[0].restaurant_id+'&order=created_at.asc');
     if(!branchList.length)throw new Error('لا يوجد فرع لهذا المطعم');
     ctx={rid:st[0].restaurant_id,bid:branchList[0].id,mode:st[0].restaurants.system_mode||'online_cashier'};
