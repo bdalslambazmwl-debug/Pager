@@ -76,14 +76,19 @@ Deno.serve(async (req: Request) => {
       return respond({ error: "Restaurant not found" }, 404);
     }
 
+    // Create a one-time invitation URL without sending an email.
     const { data: invitation, error: inviteError } =
-      await adminClient.auth.admin.inviteUserByEmail(email, {
-        redirectTo: "https://pager-order-git-admin-dashboard-development-pager5.vercel.app/owner.html",
+      await adminClient.auth.admin.generateLink({
+        type: "invite",
+        email,
+        options: {
+          redirectTo: "https://pager-order-git-feature-restaurant-operating-modes-pager5.vercel.app/owner.html",
+        },
       });
 
-    if (inviteError || !invitation.user) {
+    if (inviteError || !invitation?.user || !invitation?.properties?.action_link) {
       return respond({
-        error: inviteError?.message || "Could not invite this email address",
+        error: inviteError?.message || "Could not create an invitation link",
       }, 400);
     }
 
@@ -98,7 +103,11 @@ Deno.serve(async (req: Request) => {
       return respond({ error: "Could not link owner to restaurant: " + staffError.message }, 500);
     }
 
-    return respond({ success: true, message: "Owner invitation sent" });
+    return respond({
+      success: true,
+      message: "Owner invitation link created",
+      invite_url: invitation.properties.action_link,
+    });
   } catch (error) {
     return respond({
       error: error instanceof Error ? error.message : "Unexpected server error",
