@@ -22,16 +22,29 @@ Deno.serve(async (req: Request) => {
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
-  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const publishableKeysRaw = Deno.env.get("SUPABASE_PUBLISHABLE_KEYS");
+  const secretKeysRaw = Deno.env.get("SUPABASE_SECRET_KEYS");
   const authorization = req.headers.get("Authorization");
 
-  if (!supabaseUrl || !anonKey || !serviceRoleKey || !authorization) {
-    return respond({ error: "Server authentication is not configured" }, 500);
+  let publishableKey = "";
+  let secretKey = "";
+  try {
+    publishableKey = publishableKeysRaw
+      ? JSON.parse(publishableKeysRaw).default ?? ""
+      : "";
+    secretKey = secretKeysRaw
+      ? JSON.parse(secretKeysRaw).default ?? ""
+      : "";
+  } catch {
+    return respond({ error: "Supabase API keys are not valid JSON" }, 500);
+  }
+
+  if (!supabaseUrl || !publishableKey || !secretKey || !authorization) {
+    return respond({ error: "Supabase URL, publishable key, secret key, or user authorization is missing" }, 500);
   }
 
   try {
-    const userClient = createClient(supabaseUrl, anonKey, {
+    const userClient = createClient(supabaseUrl, publishableKey, {
       global: { headers: { Authorization: authorization } },
       auth: { persistSession: false, autoRefreshToken: false },
     });
@@ -62,8 +75,16 @@ Deno.serve(async (req: Request) => {
       return respond({ error: "Valid restaurant and email are required" }, 400);
     }
 
-    const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+    // New Supabase secret API keys must be sent in the apikey header only.
+    // Remove the SDK's default Authorization: Bearer <secret-key> header.
+    const adminFetch: typeof fetch = (input, init) => {
+      const headers = new Headers(init?.headers);
+      headers.delete("Authorization");
+      return fetch(input, { ...init, headers });
+    };
+    const adminClient = createClient(supabaseUrl, secretKey, {
       auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch: adminFetch },
     });
 
     const { data: restaurant, error: restaurantError } = await adminClient
