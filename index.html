@@ -62,7 +62,7 @@ header button{width:auto;margin:0;padding:8px 14px}
 <div id="m" class="hide"><div><span id="mLabel">رقم الفاتورة</span><b id="mn"></b><span id="mq"></span><small id="ml"></small><button id="mc" class="p">إغلاق</button></div></div>
 <script>
 const U=CFG.url,K=CFG.key,$=i=>document.getElementById(i);
-let S=JSON.parse(localStorage.getItem('sess')||'null'),ctx=null,tm=null,orders=[],branchList=[],knownOrderIds=null,soundEnabled=false,audioCtx=null;
+let S=JSON.parse(localStorage.getItem('sess')||'null'),ctx=null,tm=null,orders=[],branchList=[],knownOrderStatuses=null,soundEnabled=false,audioCtx=null;
 const show=v=>{$('login').classList.toggle('hide',v!=='login');$('app').classList.toggle('hide',v!=='app')};
 async function tok(g,d){
   const r=await fetch(U+'/auth/v1/token?grant_type='+g,{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify(d)});
@@ -102,7 +102,7 @@ $('branchSelect').onchange=()=>{
   const selected=branchList.find(x=>x.id===$('branchSelect').value);
   if(!selected)return;
   ctx.bid=selected.id;localStorage.setItem('pager-cashier-branch:'+ctx.rid,ctx.bid);$('bn').textContent=selected.name;
-  knownOrderIds=null;orders=[];$('list').innerHTML='<p class="empty">جاري تحميل طلبات هذا الفرع...</p>';
+  knownOrderStatuses=null;orders=[];$('list').innerHTML='<p class="empty">جاري تحميل طلبات هذا الفرع...</p>';
   load();
 };
 function enableAudio(){if(!audioCtx)audioCtx=new(window.AudioContext||window.webkitAudioContext)();return audioCtx}
@@ -120,7 +120,7 @@ function playFiveAlertBeeps(){
   playFiveBeeps();
 }
 $('soundToggle').onclick=async()=>{
-  if(soundEnabled&&audioCtx&&audioCtx.state==='running'){
+  if(soundEnabled){
     soundEnabled=false;localStorage.setItem('pager-cashier-sound:'+ctx.rid,'0');
     $('soundToggle').textContent='تفعيل التنبيه الصوتي';return;
   }
@@ -128,20 +128,19 @@ $('soundToggle').onclick=async()=>{
   try{
     const ac=enableAudio();
     if(ac.state==='suspended')await ac.resume();
-    playFiveBeeps();
-    $('soundToggle').textContent='إيقاف التنبيه الصوتي';
+    $('soundToggle').textContent='التنبيه الصوتي مفعّل — سيصدر عند جاهزية الطلب';
   }catch(e){
-    $('soundToggle').textContent='تعذر تشغيل الصوت — اضغط مرة أخرى';
+    $('soundToggle').textContent='تعذر تفعيل الصوت — اضغط مرة أخرى';
   }
 };
 async function load(){
   try{
     const latest=await api('/rest/v1/orders?select=id,number,invoice_number,token,status,total_amount,table_number,customer_phone&branch_id=eq.'+ctx.bid+'&status=in.(preparing,ready)&order=number.desc');
-    if(knownOrderIds===null){knownOrderIds=new Set(latest.map(o=>o.id));}
+    if(knownOrderStatuses===null){knownOrderStatuses=new Map(latest.map(o=>[o.id,o.status]));}
     else {
-      const hasNew=latest.some(o=>!knownOrderIds.has(o.id));
-      knownOrderIds=new Set(latest.map(o=>o.id));
-      if(hasNew)playFiveAlertBeeps();
+      const becameReady=latest.some(o=>o.status==='ready'&&knownOrderStatuses.get(o.id)==='preparing');
+      knownOrderStatuses=new Map(latest.map(o=>[o.id,o.status]));
+      if(becameReady)playFiveAlertBeeps();
     }
     orders=latest;
     await Promise.all(orders.map(async o=>{
