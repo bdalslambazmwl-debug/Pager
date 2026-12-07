@@ -117,12 +117,8 @@ Deno.serve(async (req: Request) => {
       }, 404);
     }
 
-    // Create an invitation URL without sending email. If this account was
-    // created by an earlier invitation attempt, issue a magic link instead.
-    let invitation;
-    let inviteError;
-    let createdNewUser = false;
-
+    // Every restaurant owner must use a new, dedicated auth account.
+    // Existing accounts are rejected; never issue a magic link as a fallback.
     const inviteResult = await adminClient.auth.admin.generateLink({
       type: "invite",
       email,
@@ -130,26 +126,21 @@ Deno.serve(async (req: Request) => {
         redirectTo: "https://pager-order-git-feature-restaurant-operating-modes-pager5.vercel.app/owner.html",
       },
     });
-    invitation = inviteResult.data;
-    inviteError = inviteResult.error;
-    createdNewUser = !inviteError;
+    const invitation = inviteResult.data;
+    const inviteError = inviteResult.error;
 
-    if (inviteError && /already registered|already been registered|user already/i.test(inviteError.message)) {
-      const magicResult = await adminClient.auth.admin.generateLink({
-        type: "magiclink",
-        email,
-        options: {
-          redirectTo: "https://pager-order-git-feature-restaurant-operating-modes-pager5.vercel.app/owner.html",
-        },
-      });
-      invitation = magicResult.data;
-      inviteError = magicResult.error;
+    if (inviteError) {
+      const alreadyExists = /already registered|already been registered|user already|already exists/i.test(inviteError.message);
+      return respond({
+        error: alreadyExists
+          ? "هذا البريد مستخدم مسبقًا. استخدم بريدًا إلكترونيًا مستقلًا لهذا المطعم."
+          : inviteError.message,
+        code: alreadyExists ? "OWNER_EMAIL_ALREADY_REGISTERED" : undefined,
+      }, 409);
     }
 
-    if (inviteError || !invitation?.user || !invitation?.properties?.action_link) {
-      return respond({
-        error: inviteError?.message || "Could not create an invitation link",
-      }, 400);
+    if (!invitation?.user || !invitation?.properties?.action_link) {
+      return respond({ error: "Could not create an invitation link" }, 400);
     }
 
     const { error: staffError } = await adminClient.from("staff").upsert({
