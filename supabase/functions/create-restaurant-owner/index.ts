@@ -72,8 +72,28 @@ Deno.serve(async (req: Request) => {
       .eq("id", restaurantId)
       .maybeSingle();
 
-    if (restaurantError || !restaurant) {
-      return respond({ error: "Restaurant not found" }, 404);
+    if (restaurantError) {
+      console.error("Restaurant lookup failed", {
+        restaurantId,
+        message: restaurantError.message,
+        code: restaurantError.code,
+      });
+      return respond({
+        error: "Restaurant lookup failed",
+        details: restaurantError.message,
+        code: restaurantError.code,
+      }, 500);
+    }
+
+    if (!restaurant) {
+      console.error("Restaurant does not exist in the function project", {
+        restaurantId,
+        supabaseUrl,
+      });
+      return respond({
+        error: "Restaurant not found in the function's Supabase project",
+        restaurant_id: restaurantId,
+      }, 404);
     }
 
     // Create an invitation URL without sending email. If this account was
