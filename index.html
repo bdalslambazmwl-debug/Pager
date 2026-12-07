@@ -7,6 +7,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 :root{--ink:#12201c;--paper:#f2f4f0;--line:#d5dbd6;--g:#19b36b;--a:#f0b429}
 *{box-sizing:border-box}
@@ -43,6 +44,7 @@ header button{width:auto;margin:0;padding:8px 14px}
   <input id="em" type="email" placeholder="البريد الإلكتروني" autocomplete="username">
   <input id="pw" type="password" placeholder="كلمة المرور" autocomplete="current-password">
   <button class="p" id="go">دخول</button>
+  <button type="button" id="forgot">نسيت كلمة المرور؟ إرسال رابط استعادة</button>
   <div class="err" id="err"></div>
 </section>
 <section id="app" class="hide">
@@ -81,7 +83,8 @@ async function api(p,o={}){
 }
 async function start(){
   try{
-    const st=await api('/rest/v1/staff?select=restaurant_id,role,restaurants(name,system_mode)&role=eq.cashier&limit=1');
+    const me=await api('/auth/v1/user');
+    const st=await api('/rest/v1/staff?select=restaurant_id,role,restaurants(name,system_mode)&user_id=eq.'+encodeURIComponent(me.id)+'&role=eq.cashier&limit=1');
     if(!st.length || st[0].role!=='cashier')throw new Error('هذا الحساب غير مخصص لدخول الكاشير');
     branchList=await api('/rest/v1/branches?select=id,name&restaurant_id=eq.'+st[0].restaurant_id+'&order=created_at.asc');
     if(!branchList.length)throw new Error('لا يوجد فرع لهذا المطعم');
@@ -222,6 +225,17 @@ $('out').onclick=out;
 $('go').onclick=async()=>{
   $('err').textContent='';
   try{await tok('password',{email:$('em').value.trim(),password:$('pw').value});start()}catch(e){$('err').textContent=e.message}
+};
+$('forgot').onclick=async()=>{
+  $('err').textContent='';
+  const email=$('em').value.trim();
+  if(!email){$('err').textContent='اكتب البريد الإلكتروني أولاً.';$('em').focus();return}
+  try{
+    const client=window.supabase.createClient(U,K);
+    const {error}=await client.auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/reset-password.html'});
+    if(error)throw error;
+    $('err').textContent='تم إرسال رابط الاستعادة إلى بريدك إذا كان مسجلاً.';
+  }catch(e){$('err').textContent='تعذر إرسال رابط الاستعادة: '+e.message}
 };
 S?start():show('login');
 </script>
