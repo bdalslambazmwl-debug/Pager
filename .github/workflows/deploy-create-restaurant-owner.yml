@@ -1,6 +1,7 @@
 name: Deploy Create Restaurant Owner Function
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - feature/restaurant-operating-modes
