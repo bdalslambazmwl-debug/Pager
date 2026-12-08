@@ -207,6 +207,11 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
   <div id="branches" aria-live="polite"></div>
 </section>
 
+<h3>اشتراكات الفروع</h3>
+<section class="restaurant" id="branchSubscriptions" aria-live="polite">
+  <p class="empty-state">جارٍ تحميل اشتراكات الفروع...</p>
+</section>
+
 <h3>رابط تقييم المطعم على Google</h3>
 <section class="restaurant"><label for="googleReviewUrl">رابط صفحة التقييم الخاصة بمطعمك</label><input id="googleReviewUrl" type="url" inputmode="url" placeholder="https://..."><button id="saveGoogleReviewUrl" type="button" class="green">حفظ رابط التقييم</button></section>
 
@@ -331,6 +336,48 @@ async function loadBranches() {
   renderBranches();
   renderHistoryBranchSelect();
   renderSalesReportBranchSelect();
+  await loadBranchSubscriptions();
+}
+
+async function loadBranchSubscriptions() {
+  const container = $("branchSubscriptions");
+  if (!container || !selectedRestaurant) return;
+  container.textContent = "جارٍ تحميل اشتراكات الفروع...";
+  const {data, error} = await client.from("subscriptions")
+    .select("branch_id,plan_name,amount,status,starts_at,ends_at")
+    .eq("restaurant_id", selectedRestaurant)
+    .not("branch_id", "is", null)
+    .order("starts_at", {ascending:false});
+  if (error) {
+    container.textContent = "تعذر تحميل الاشتراكات: " + error.message;
+    return;
+  }
+  container.replaceChildren();
+  const statusNames = {active:"نشط",trial:"تجريبي",expired:"منتهي",cancelled:"ملغي"};
+  if (!branches.length) {
+    container.textContent = "لا توجد فروع لعرض اشتراكاتها.";
+    return;
+  }
+  branches.forEach(branch => {
+    const sub = (data || []).find(item => item.branch_id === branch.id);
+    const card = document.createElement("div");
+    card.className = "category";
+    const title = document.createElement("strong");
+    title.textContent = branch.name;
+    const details = document.createElement("p");
+    if (!sub) {
+      details.textContent = "لا يوجد اشتراك مسجل لهذا الفرع حتى الآن.";
+    } else {
+      const fmt = value => value ? new Date(value).toLocaleDateString("ar-SA") : "غير محدد";
+      details.textContent = "الخطة: " + sub.plan_name +
+        " | السعر: " + Number(sub.amount).toFixed(2) + " ر.س" +
+        " | الحالة: " + (statusNames[sub.status] || sub.status) +
+        " | البداية: " + fmt(sub.starts_at) +
+        " | النهاية: " + fmt(sub.ends_at);
+    }
+    card.append(title, details);
+    container.appendChild(card);
+  });
 }
 
 function renderHistoryBranchSelect() {
