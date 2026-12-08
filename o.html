@@ -62,9 +62,15 @@ $('snd').onclick=async()=>{
       return;
     }
     soundEnabled=true;localStorage.setItem('pager-customer-sound:'+t,'1');
+    alertStopped=false;localStorage.removeItem('pager-customer-alert-stopped:'+t);
     const audio=ctx();
     if(audio.state==='suspended')await audio.resume();
-    $('snd').textContent=last==='ready'?'الصوت مفعّل — لن يصدر إلا عند جاهزية طلب جديد':'التنبيه الصوتي مفعّل';
+    if(last==='ready'){
+      startAlert();
+      if(!alertTimer)$('snd').textContent='تعذر تشغيل الصوت — اضغط مرة أخرى';
+    }else{
+      $('snd').textContent='التنبيه الصوتي مفعّل';
+    }
   }catch(e){$('snd').textContent='اضغط مرة أخرى لتفعيل الصوت';}
 };
 $('googleReview').onclick=()=>{if(reviewUrl)window.open(reviewUrl,'_blank','noopener,noreferrer')};
