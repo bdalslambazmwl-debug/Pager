@@ -93,6 +93,7 @@
     <section id="subscriptionsSection">
       <h3>إضافة اشتراك</h3>
       <select id="subscriptionRestaurant"></select>
+      <select id="subscriptionBranch"><option value="">اختر الفرع</option></select>
       <input id="planName" value="شهري" placeholder="نوع الاشتراك">
       <input id="amount" type="number" min="0" step="0.01" placeholder="المبلغ">
       <label for="subscriptionStart">تاريخ بداية الاشتراك</label>
@@ -220,7 +221,7 @@
     const [r, b, s, p] = await Promise.all([
       client.from("restaurants").select("id,name,slug,system_mode,created_at").order("created_at", {ascending:false}),
       client.from("branches").select("id,restaurant_id,name"),
-      client.from("subscriptions").select("id,restaurant_id,plan_name,amount,status,starts_at,ends_at,created_at").order("created_at", {ascending:false}),
+      client.from("subscriptions").select("id,restaurant_id,branch_id,plan_name,amount,status,starts_at,ends_at,created_at").order("created_at", {ascending:false}),
       client.from("subscription_payments").select("id,restaurant_id,subscription_id,amount,payment_date,payment_method,reference_number,notes,status,created_at").order("payment_date", {ascending:false})
     ]);
 
@@ -247,6 +248,22 @@
       });
     });
 
+    const subscriptionBranch = $("subscriptionBranch");
+    const selectedSubBranch = subscriptionBranch.value;
+    const subRestaurantId = $("subscriptionRestaurant").value;
+    subscriptionBranch.replaceChildren();
+    const branchPlaceholder = document.createElement("option");
+    branchPlaceholder.value = "";
+    branchPlaceholder.textContent = "اختر الفرع المراد الاشتراك له";
+    subscriptionBranch.appendChild(branchPlaceholder);
+    (b.data || []).filter(branch => branch.restaurant_id === subRestaurantId).forEach(branch => {
+      const option = document.createElement("option");
+      option.value = branch.id;
+      option.textContent = branch.name;
+      subscriptionBranch.appendChild(option);
+    });
+    if (selectedSubBranch && [...subscriptionBranch.options].some(option => option.value === selectedSubBranch)) subscriptionBranch.value = selectedSubBranch;
+
     const paymentSubscription = $("paymentSubscription");
     const selectedPaymentSubscription = paymentSubscription.value;
     paymentSubscription.replaceChildren();
@@ -258,7 +275,8 @@
       const restaurant = restaurants.find(item => item.id === sub.restaurant_id);
       const option = document.createElement("option");
       option.value = sub.id;
-      option.textContent = (restaurant?.name || "مطعم") + " — " + sub.plan_name;
+      const branch = (b.data || []).find(item => item.id === sub.branch_id);
+      option.textContent = (restaurant?.name || "مطعم") + (branch ? " — " + branch.name : " — اشتراك قديم") + " — " + sub.plan_name;
       paymentSubscription.appendChild(option);
     });
     if (selectedPaymentSubscription) paymentSubscription.value = selectedPaymentSubscription;
@@ -305,7 +323,8 @@
       const div = document.createElement("div");
       div.className = "item";
       const title = document.createElement("strong");
-      title.textContent = (restaurant?.name || "مطعم غير معروف") + " — " + sub.plan_name;
+      const branch = (b.data || []).find(item => item.id === sub.branch_id);
+      title.textContent = (restaurant?.name || "مطعم غير معروف") + (branch ? " — " + branch.name : " — سجل اشتراك قديم") + " — " + sub.plan_name;
       div.appendChild(title);
       const details = document.createElement("div");
       details.className = "help";
@@ -700,23 +719,29 @@
     }, restaurant, sampleSubscription || subscription, true);
   };
 
+  $("subscriptionRestaurant").onchange = () => {
+    $("subscriptionBranch").value = "";
+    loadData();
+  };
+
   $("addSubscriptionBtn").onclick = async () => {
     const restaurant_id = $("subscriptionRestaurant").value;
+    const branch_id = $("subscriptionBranch").value;
     const plan_name = $("planName").value.trim();
     const amount = Number($("amount").value);
     const status = $("subscriptionStatus").value;
     const startValue = $("subscriptionStart").value;
     const endValue = $("subscriptionEnd").value;
 
-    if (!restaurant_id || !plan_name || !Number.isFinite(amount) || amount < 0 || !startValue)
-      return showMessage("اختر المطعم واكتب نوع الاشتراك والمبلغ وتاريخ البداية.", true);
+    if (!restaurant_id || !branch_id || !plan_name || !Number.isFinite(amount) || amount < 0 || !startValue)
+      return showMessage("اختر المطعم والفرع واكتب نوع الاشتراك والمبلغ وتاريخ البداية.", true);
     if (endValue && endValue < startValue)
       return showMessage("تاريخ النهاية يجب أن يكون بعد تاريخ البداية أو مساويًا له.", true);
 
     const starts_at = new Date(startValue + "T00:00:00").toISOString();
     const ends_at = endValue ? new Date(endValue + "T23:59:59").toISOString() : null;
     const { error } = await client.from("subscriptions").insert({
-      restaurant_id, plan_name, amount, status, starts_at, ends_at
+      restaurant_id, branch_id, plan_name, amount, status, starts_at, ends_at
     });
 
     if (error) return showMessage(error.message, true);
