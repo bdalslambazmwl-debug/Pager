@@ -7,6 +7,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 :root{--ink:#12201c;--paper:#f2f4f0;--line:#d5dbd6;--g:#19b36b;--a:#f0b429}
 *{box-sizing:border-box}
@@ -24,6 +25,7 @@ header small{color:#5d6a64}
 header button{width:auto;margin:0;padding:8px 14px}
 .row{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-inline-start:8px solid var(--a);border-radius:10px;padding:10px 14px;margin-top:10px}
 .row.ready{border-inline-start-color:var(--g)}
+.order{background:#fff;border:1px solid var(--line);border-radius:12px;margin-top:10px;padding:8px}.order .row{margin:0}.details{padding:8px 12px;line-height:1.9}.customer-order-info{background:#f5f7f4;border:1px solid var(--line);border-radius:9px;padding:7px 10px;margin-bottom:8px;font-size:14px;line-height:1.8}.invoice-box{display:flex;gap:8px;padding:8px 12px 0}.invoice-box input{margin:0;min-width:0;flex:1;padding:10px}.invoice-box button{width:auto;margin:0;padding:9px 12px}.invoice-hint{font-size:12px;color:#5d6a64;padding:4px 12px 0}.details strong{display:block;border-top:1px solid var(--line);margin-top:6px;padding-top:6px}
 .row b{font-size:34px;min-width:64px}
 .row span{flex:1;color:#5d6a64}
 .row button{width:auto;margin:0;padding:10px 12px}
@@ -42,18 +44,27 @@ header button{width:auto;margin:0;padding:8px 14px}
   <input id="em" type="email" placeholder="البريد الإلكتروني" autocomplete="username">
   <input id="pw" type="password" placeholder="كلمة المرور" autocomplete="current-password">
   <button class="p" id="go">دخول</button>
+  <button type="button" id="forgot">نسيت كلمة المرور؟ إرسال رابط استعادة</button>
   <div class="err" id="err"></div>
 </section>
 <section id="app" class="hide">
   <header><div><strong id="rn"></strong><br><small id="bn"></small></div><button id="out">خروج</button></header>
-  <button class="p" id="new">طلب جديد</button>
+  <label for="branchSelect">اختر الفرع</label>
+  <select id="branchSelect" style="font:inherit;border:1px solid var(--line);border-radius:10px;padding:14px;width:100%;margin-top:10px;background:#fff"></select>
+  <section id="cashierOnlyCreate" class="hide" style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:12px">
+    <strong>إنشاء طلب برقم فاتورة POS</strong>
+    <input id="newInvoiceNumber" type="text" maxlength="80" autocomplete="off" placeholder="أدخل رقم الفاتورة" style="box-sizing:border-box;width:100%;padding:12px;margin:8px 0;border:1px solid var(--line);border-radius:9px;font:inherit">
+    <button id="createInvoiceOrder" type="button">إنشاء الطلب وإظهار QR</button>
+    <div id="createOrderMessage" class="invoice-hint"></div>
+  </section>
+  <button id="soundToggle" type="button">تفعيل التنبيه الصوتي</button>
   <div id="list"></div>
 </section>
 </main>
-<div id="m" class="hide"><div><span>رقم الطلب</span><b id="mn"></b><span id="mq"></span><small id="ml"></small><button id="mc" class="p">إغلاق</button></div></div>
+<div id="m" class="hide"><div><span id="mLabel">رقم الفاتورة</span><b id="mn"></b><span id="mq"></span><small id="ml"></small><button id="mc" class="p">إغلاق</button></div></div>
 <script>
 const U=CFG.url,K=CFG.key,$=i=>document.getElementById(i);
-let S=JSON.parse(localStorage.getItem('sess')||'null'),ctx=null,tm=null,orders=[];
+let S=JSON.parse(localStorage.getItem('sess')||'null'),ctx=null,tm=null,orders=[],branchList=[],knownOrderStatuses=null,soundEnabled=false,audioCtx=null;
 const show=v=>{$('login').classList.toggle('hide',v!=='login');$('app').classList.toggle('hide',v!=='app')};
 async function tok(g,d){
   const r=await fetch(U+'/auth/v1/token?grant_type='+g,{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify(d)});
@@ -72,44 +83,141 @@ async function api(p,o={}){
 }
 async function start(){
   try{
-    const st=await api('/rest/v1/staff?select=restaurant_id,restaurants(name)&limit=1');
-    if(!st.length)throw new Error('هذا الحساب غير مربوط بمطعم');
-    const b=await api('/rest/v1/branches?select=id,name&restaurant_id=eq.'+st[0].restaurant_id+'&limit=1');
-    if(!b.length)throw new Error('لا يوجد فرع لهذا المطعم');
-    ctx={rid:st[0].restaurant_id,bid:b[0].id};
-    $('rn').textContent=st[0].restaurants.name;$('bn').textContent=b[0].name;
+    const me=await api('/auth/v1/user');
+    const st=await api('/rest/v1/staff?select=restaurant_id,role,restaurants(name,system_mode)&user_id=eq.'+encodeURIComponent(me.id)+'&role=eq.cashier&limit=1');
+    if(!st.length || st[0].role!=='cashier')throw new Error('هذا الحساب غير مخصص لدخول الكاشير');
+    branchList=await api('/rest/v1/branches?select=id,name&restaurant_id=eq.'+st[0].restaurant_id+'&order=created_at.asc');
+    if(!branchList.length)throw new Error('لا يوجد فرع لهذا المطعم');
+    ctx={rid:st[0].restaurant_id,bid:branchList[0].id,mode:st[0].restaurants.system_mode||'online_cashier'};
+    $('cashierOnlyCreate').classList.toggle('hide',ctx.mode!=='cashier_only');
+    const savedBranch=localStorage.getItem('pager-cashier-branch:'+ctx.rid);
+    if(branchList.some(x=>x.id===savedBranch))ctx.bid=savedBranch;
+    soundEnabled=localStorage.getItem('pager-cashier-sound:'+ctx.rid)==='1';
+    $('rn').textContent=st[0].restaurants.name;
+    $('branchSelect').innerHTML=branchList.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join('');
+    $('branchSelect').value=ctx.bid;
+    $('bn').textContent=(branchList.find(x=>x.id===ctx.bid)||branchList[0]).name;
+    $('soundToggle').textContent=soundEnabled?'التنبيه محفوظ — اضغط لتشغيل الصوت':'تفعيل التنبيه الصوتي';
     show('app');load();clearInterval(tm);tm=setInterval(load,4000);
   }catch(e){$('err').textContent=e.message;show('login')}
 }
-async function load(){
-  try{orders=await api('/rest/v1/orders?select=id,number,token,status&branch_id=eq.'+ctx.bid+'&status=in.(preparing,ready)&order=number.desc');draw()}catch(e){}
+$('branchSelect').onchange=()=>{
+  const selected=branchList.find(x=>x.id===$('branchSelect').value);
+  if(!selected)return;
+  ctx.bid=selected.id;localStorage.setItem('pager-cashier-branch:'+ctx.rid,ctx.bid);$('bn').textContent=selected.name;
+  knownOrderStatuses=null;orders=[];$('list').innerHTML='<p class="empty">جاري تحميل طلبات هذا الفرع...</p>';
+  load();
+};
+function enableAudio(){if(!audioCtx)audioCtx=new(window.AudioContext||window.webkitAudioContext)();return audioCtx}
+function playFiveBeeps(){
+  if(!audioCtx)return;
+  for(let i=0;i<5;i++){
+    const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+    o.type='sine';o.frequency.value=880;g.gain.setValueAtTime(.18,audioCtx.currentTime+i*.55);
+    o.connect(g);g.connect(audioCtx.destination);
+    const start=audioCtx.currentTime+i*.55;o.start(start);o.stop(start+.28);
+  }
 }
+function playFiveAlertBeeps(){
+  if(!soundEnabled||!audioCtx||audioCtx.state!=='running')return;
+  playFiveBeeps();
+}
+$('soundToggle').onclick=async()=>{
+  if(soundEnabled){
+    soundEnabled=false;localStorage.setItem('pager-cashier-sound:'+ctx.rid,'0');
+    $('soundToggle').textContent='تفعيل التنبيه الصوتي';return;
+  }
+  soundEnabled=true;localStorage.setItem('pager-cashier-sound:'+ctx.rid,'1');
+  try{
+    const ac=enableAudio();
+    if(ac.state==='suspended')await ac.resume();
+    $('soundToggle').textContent='التنبيه الصوتي مفعّل — سيصدر عند جاهزية الطلب';
+  }catch(e){
+    $('soundToggle').textContent='تعذر تفعيل الصوت — اضغط مرة أخرى';
+  }
+};
+async function load(){
+  try{
+    const latest=await api('/rest/v1/orders?select=id,number,invoice_number,token,status,total_amount,table_number,customer_phone&branch_id=eq.'+ctx.bid+'&status=in.(preparing,ready)&order=number.desc');
+    if(knownOrderStatuses===null){knownOrderStatuses=new Map(latest.map(o=>[o.id,o.status]));}
+    else {
+      const becameReady=latest.some(o=>o.status==='ready'&&knownOrderStatuses.get(o.id)==='preparing');
+      knownOrderStatuses=new Map(latest.map(o=>[o.id,o.status]));
+      if(becameReady)playFiveAlertBeeps();
+    }
+    orders=latest;
+    await Promise.all(orders.map(async o=>{
+      try{o.items=await api('/rest/v1/order_items?select=item_name,quantity,line_total&order_id=eq.'+o.id)}catch(e){o.items=[];o.itemsError=true}
+    }));
+    draw();
+  }catch(e){}
+}
+$('createInvoiceOrder').onclick=async()=>{
+  const invoice=$('newInvoiceNumber').value.trim();
+  if(!invoice){$('createOrderMessage').textContent='رقم الفاتورة مطلوب.';$('newInvoiceNumber').focus();return}
+  const button=$('createInvoiceOrder');button.disabled=true;
+  $('createOrderMessage').textContent='جارٍ إنشاء الطلب...';
+  try{
+    const result=await api('/rest/v1/rpc/create_cashier_only_order',{
+      method:'POST',
+      body:JSON.stringify({p_branch_id:ctx.bid,p_invoice_number:invoice})
+    });
+    if(!result||!result.token||!result.order_id)throw new Error('لم يصل رمز متابعة الطلب.');
+    $('newInvoiceNumber').value='';
+    $('createOrderMessage').textContent='تم إنشاء الطلب رقم '+result.number+'.';
+    await load();
+    const created=orders.find(o=>o.id===result.order_id);
+    if(created)showQR(created);
+  }catch(e){
+    $('createOrderMessage').textContent='تعذر إنشاء الطلب: '+e.message;
+  }finally{button.disabled=false}
+};
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function draw(){
   const L=$('list');
-  if(!orders.length){L.innerHTML='<p class="empty">لا توجد طلبات نشطة. اضغط «طلب جديد».</p>';return}
-  L.innerHTML=orders.map(o=>'<div class="row '+(o.status==='ready'?'ready':'')+'"><b>'+Number(o.number)+'</b><span>'+(o.status==='ready'?'جاهز':'قيد التحضير')+'</span><button data-a="qr" data-i="'+o.id+'">QR</button>'+(o.status==='ready'?'<button class="p" data-a="done" data-i="'+o.id+'">تم الاستلام</button>':'<button class="p" data-a="ready" data-i="'+o.id+'">جاهز</button>')+'</div>').join('');
+  const active=document.activeElement;
+  const activeId=active&&active.id&&active.id.startsWith('inv-')?active.id:null;
+  const activeValue=activeId?active.value:null;
+  const activeStart=activeId?active.selectionStart:null;
+  const activeEnd=activeId?active.selectionEnd:null;
+  if(!orders.length){L.innerHTML='<p class="empty">لا توجد طلبات نشطة حالياً.</p>';return}
+  L.innerHTML=orders.map(o=>{
+    const customerInfo='<div class="customer-order-info">'+(o.table_number?'<div>🪑 الطاولة: <b>'+esc(o.table_number)+'</b></div>':'')+(o.customer_phone?'<div>📞 جوال العميل: <b>'+esc(o.customer_phone)+'</b></div>':'')+'</div>';const detail=o.itemsError?'<small>تفاصيل الأصناف ستظهر بعد تفعيل تحديث قاعدة البيانات.</small>':(o.items||[]).map(i=>'<div>'+esc(i.item_name)+' × '+Number(i.quantity)+' <small>('+Number(i.line_total).toFixed(2)+' ر.س)</small></div>').join('')||(ctx.mode==='cashier_only'?'<small>طلب كاشير — لا توجد أصناف إلكترونية.</small>':'<small>لا توجد تفاصيل أصناف لهذا الطلب.</small>');
+    return '<div class="order '+(o.status==='ready'?'ready':'')+'"><div class="row"><b>'+Number(o.number)+'</b><span>'+(o.status==='ready'?'جاهز':'قيد التحضير')+'</span><button data-a="qr" data-i="'+o.id+'">QR</button>'+(o.status==='ready'?'<button class="p" data-a="done" data-i="'+o.id+'">تم الاستلام</button>':'<button class="p" data-a="ready" data-i="'+o.id+'">جاهز</button>')+'</div><div class="invoice-box"><input id="inv-'+o.id+'" type="text" inputmode="numeric" placeholder="رقم الفاتورة الذي يكتبه الكاشير" value="'+esc(o.invoice_number||'')+'"><button data-a="saveInvoice" data-i="'+o.id+'">حفظ الفاتورة</button></div><div class="invoice-hint">رقم الطلب اليومي: '+Number(o.number)+' — مستقل عن رقم الفاتورة</div><div class="details">'+customerInfo+detail+'<strong>الإجمالي: '+Number(o.total_amount||0).toFixed(2)+' ر.س</strong></div></div>';
+  }).join('');
+  if(activeId){
+    const restored=$(activeId);
+    if(restored){
+      restored.value=activeValue;
+      restored.focus({preventScroll:true});
+      if(activeStart!==null&&activeEnd!==null){
+        try{restored.setSelectionRange(activeStart,activeEnd)}catch(e){}
+      }
+    }
+  }
 }
 $('list').onclick=async e=>{
   const b=e.target.closest('button');if(!b)return;
   const o=orders.find(x=>x.id===b.dataset.i);if(!o)return;
   if(b.dataset.a==='qr')return showQR(o);
+  if(b.dataset.a==='saveInvoice'){
+    const field=$('inv-'+o.id),value=field.value.trim();
+    if(!value){alert('اكتب رقم الفاتورة أولاً');return}
+    b.disabled=true;
+    try{await api('/rest/v1/rpc/update_cashier_order',{method:'POST',body:JSON.stringify({p_order_id:o.id,p_status:null,p_invoice_number:value})});await load();alert('تم حفظ رقم الفاتورة')}
+    catch(e){alert('تعذر حفظ رقم الفاتورة: '+e.message);b.disabled=false}
+    return;
+  }
   b.disabled=true;
-  const body=b.dataset.a==='ready'?{status:'ready',ready_at:new Date().toISOString()}:{status:'collected'};
-  try{await api('/rest/v1/orders?id=eq.'+o.id,{method:'PATCH',body:JSON.stringify(body)});await load()}catch(e){alert(e.message)}
+  const nextStatus=b.dataset.a==='ready'?'ready':'collected';
+  try{await api('/rest/v1/rpc/update_cashier_order',{method:'POST',body:JSON.stringify({p_order_id:o.id,p_status:nextStatus,p_invoice_number:null})});await load()}catch(e){alert(e.message)}
 };
-$('new').onclick=async()=>{
-  const b=$('new');b.disabled=true;
-  try{
-    const n=await api('/rest/v1/rpc/next_order_number',{method:'POST',body:JSON.stringify({b:ctx.bid})});
-    const r=await api('/rest/v1/orders',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({restaurant_id:ctx.rid,branch_id:ctx.bid,number:n})});
-    await load();showQR(r[0]);
-  }catch(e){alert(e.message)}
-  b.disabled=false;
-};
+
 function showQR(o){
+  if(!o.invoice_number){alert('اكتب رقم الفاتورة واحفظه أولاً، ثم أنشئ QR');const field=$('inv-'+o.id);if(field)field.focus();return}
   const u=location.origin+'/o.html?t='+o.token;
   const q=qrcode(0,'M');q.addData(u);q.make();
-  $('mn').textContent=o.number;$('mq').innerHTML=q.createSvgTag({cellSize:4,margin:2,scalable:true});$('ml').textContent=u;
+  $('mLabel').textContent='رقم الفاتورة';$('mn').textContent=o.invoice_number||'اكتب رقم الفاتورة واحفظها أولاً';$('mq').innerHTML=q.createSvgTag({cellSize:4,margin:2,scalable:true});$('ml').textContent=u;
   $('m').classList.remove('hide');
 }
 $('mc').onclick=()=>$('m').classList.add('hide');
@@ -117,6 +225,17 @@ $('out').onclick=out;
 $('go').onclick=async()=>{
   $('err').textContent='';
   try{await tok('password',{email:$('em').value.trim(),password:$('pw').value});start()}catch(e){$('err').textContent=e.message}
+};
+$('forgot').onclick=async()=>{
+  $('err').textContent='';
+  const email=$('em').value.trim();
+  if(!email){$('err').textContent='اكتب البريد الإلكتروني أولاً.';$('em').focus();return}
+  try{
+    const client=window.supabase.createClient(U,K);
+    const {error}=await client.auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/reset-password.html'});
+    if(error)throw error;
+    $('err').textContent='تم إرسال رابط الاستعادة إلى بريدك إذا كان مسجلاً.';
+  }catch(e){$('err').textContent='تعذر إرسال رابط الاستعادة: '+e.message}
 };
 S?start():show('login');
 </script>
