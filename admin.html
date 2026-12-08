@@ -287,10 +287,13 @@
     (p.data || []).forEach(payment => {
       const restaurant = restaurants.find(item => item.id === payment.restaurant_id);
       const sub = (s.data || []).find(item => item.id === payment.subscription_id);
+      const paymentBranch = sub ? (b.data || []).find(item => item.id === sub.branch_id) : null;
       const item = document.createElement("div");
       item.className = "item";
       const title = document.createElement("strong");
-      title.textContent = (restaurant?.name || "مطعم غير معروف") + (sub ? " — " + sub.plan_name : "");
+      title.textContent = (restaurant?.name || "مطعم غير معروف") +
+        (paymentBranch ? " — " + paymentBranch.name : sub ? " — اشتراك قديم" : "") +
+        (sub ? " — " + sub.plan_name : "");
       item.appendChild(title);
       const details = document.createElement("div");
       details.className = "help";
@@ -740,6 +743,22 @@
 
     const starts_at = new Date(startValue + "T00:00:00").toISOString();
     const ends_at = endValue ? new Date(endValue + "T23:59:59").toISOString() : null;
+    // لا تسمح بإنشاء اشتراك نشط مكرر للفرع نفسه.
+    if (status === "active" || status === "trial") {
+      const { data: existing, error: checkError } = await client
+        .from("subscriptions")
+        .select("id,plan_name,status")
+        .eq("branch_id", branch_id)
+        .in("status", ["active", "trial"]);
+      if (checkError) return showMessage("تعذر التحقق من اشتراك الفرع: " + checkError.message, true);
+      if (existing && existing.length) {
+        return showMessage(
+          "هذا الفرع لديه اشتراك نشط أو تجريبي بالفعل. استخدم زر «تعديل» في سجل الاشتراكات لتغيير السعر أو المدة بدل إنشاء اشتراك نشط مكرر.",
+          true
+        );
+      }
+    }
+
     const { error } = await client.from("subscriptions").insert({
       restaurant_id, branch_id, plan_name, amount, status, starts_at, ends_at
     });
@@ -747,6 +766,7 @@
     if (error) return showMessage(error.message, true);
     $("amount").value = "";
     $("subscriptionEnd").value = "";
+    showMessage("تم إنشاء اشتراك مستقل للفرع بنجاح.");
     await loadData();
   };
 
