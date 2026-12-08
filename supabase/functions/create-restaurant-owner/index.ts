@@ -148,7 +148,7 @@ Deno.serve(async (req: Request) => {
       restaurant_id: restaurantId,
       role: "owner",
     }, { onConflict: "user_id,restaurant_id" });
-
+const createdNewUser = true;
     if (staffError) {
       if (createdNewUser) {
         await adminClient.auth.admin.deleteUser(invitation.user.id);
