@@ -204,13 +204,13 @@ $('list').onclick=async e=>{
     const field=$('inv-'+o.id),value=field.value.trim();
     if(!value){alert('اكتب رقم الفاتورة أولاً');return}
     b.disabled=true;
-    try{await api('/rest/v1/orders?id=eq.'+o.id,{method:'PATCH',body:JSON.stringify({invoice_number:value})});await load();alert('تم حفظ رقم الفاتورة')}
+    try{await api('/rest/v1/rpc/update_cashier_order',{method:'POST',body:JSON.stringify({p_order_id:o.id,p_status:null,p_invoice_number:value})});await load();alert('تم حفظ رقم الفاتورة')}
     catch(e){alert('تعذر حفظ رقم الفاتورة: '+e.message);b.disabled=false}
     return;
   }
   b.disabled=true;
-  const body=b.dataset.a==='ready'?{status:'ready',ready_at:new Date().toISOString()}:{status:'collected'};
-  try{await api('/rest/v1/orders?id=eq.'+o.id,{method:'PATCH',body:JSON.stringify(body)});await load()}catch(e){alert(e.message)}
+  const nextStatus=b.dataset.a==='ready'?'ready':'collected';
+  try{await api('/rest/v1/rpc/update_cashier_order',{method:'POST',body:JSON.stringify({p_order_id:o.id,p_status:nextStatus,p_invoice_number:null})});await load()}catch(e){alert(e.message)}
 };
 
 function showQR(o){
