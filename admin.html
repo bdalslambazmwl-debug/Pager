@@ -90,6 +90,15 @@
       <div id="ownerInviteLink"></div>
     </section>
 
+    <section id="cashierPasswordSection">
+      <h3>تحديث كلمة مرور حساب الكاشير</h3>
+      <p class="help">تحديث آمن للحساب المحدد مسبقًا. أدخل كلمة مرور جديدة لا تقل عن 12 حرفًا. لا تُرسل كلمة المرور بالبريد.</p>
+      <input id="cashierNewPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" placeholder="كلمة المرور الجديدة">
+      <input id="cashierConfirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" placeholder="تأكيد كلمة المرور الجديدة">
+      <button id="resetCashierPasswordBtn" type="button">تحديث كلمة مرور الكاشير</button>
+      <div id="cashierPasswordMessage" class="help" role="status"></div>
+    </section>
+
     <section id="subscriptionsSection">
       <h3>إضافة اشتراك</h3>
       <select id="subscriptionRestaurant"></select>
@@ -414,6 +423,71 @@
     }
 
     await verifyAdmin();
+  };
+
+  $("resetCashierPasswordBtn").onclick = async () => {
+    const password = $("cashierNewPassword").value;
+    const confirmation = $("cashierConfirmPassword").value;
+    const message = $("cashierPasswordMessage");
+    const button = $("resetCashierPasswordBtn");
+
+    message.textContent = "";
+    message.style.color = "#b42318";
+
+    if (password.length < 12 || password.length > 128) {
+      message.textContent = "اكتب كلمة مرور بين 12 و128 حرفًا.";
+      return;
+    }
+    if (password !== confirmation) {
+      message.textContent = "كلمتا المرور غير متطابقتين.";
+      return;
+    }
+
+    const { data: { session }, error: sessionError } = await client.auth.getSession();
+    if (sessionError || !session) {
+      message.textContent = "انتهت جلسة الدخول. سجّل الدخول مجددًا.";
+      return;
+    }
+
+    if (!confirm("هل تريد تحديث كلمة مرور حساب الكاشير المحدد؟")) return;
+
+    button.disabled = true;
+    button.textContent = "جارٍ تحديث كلمة المرور...";
+    message.style.color = "#687684";
+    message.textContent = "جارٍ التحقق من الصلاحية وتنفيذ التحديث...";
+
+    try {
+      const response = await fetch(
+        window.CFG.url + "/functions/v1/admin-reset-cashier-password",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "apikey": window.CFG.key,
+            "Authorization": "Bearer " + session.access_token
+          },
+          body: JSON.stringify({ new_password: password })
+        }
+      );
+
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.success !== true) {
+        message.style.color = "#b42318";
+        message.textContent = result.error || ("تعذر تحديث كلمة المرور (HTTP " + response.status + ").");
+        return;
+      }
+
+      message.style.color = "#167044";
+      message.textContent = "تم تحديث كلمة مرور حساب الكاشير بنجاح.";
+      $("cashierNewPassword").value = "";
+      $("cashierConfirmPassword").value = "";
+    } catch {
+      message.style.color = "#b42318";
+      message.textContent = "تعذر الاتصال بالخادم. تحقق من الاتصال ثم أعد المحاولة.";
+    } finally {
+      button.disabled = false;
+      button.textContent = "تحديث كلمة مرور الكاشير";
+    }
   };
 
   $("logoutBtn").onclick = async () => {
