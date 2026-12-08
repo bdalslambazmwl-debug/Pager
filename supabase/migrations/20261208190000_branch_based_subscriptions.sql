@@ -3,7 +3,9 @@
 begin;
 
 alter table public.subscriptions
-  add column if not exists branch_id uuid references public.branches(id) on delete restrict;
+  add column if not exists branch_id uuid references public.branches(id) on delete restrict,
+  add column if not exists starts_at timestamptz,
+  add column if not exists ends_at timestamptz;
 
 create index if not exists subscriptions_branch_id_idx
   on public.subscriptions(branch_id);
