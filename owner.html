@@ -456,20 +456,50 @@ async function loadDashboard() {
     return;
   }
 
-  const ids = (idsData || [])
+  const linkedIds = (idsData || [])
     .map(item => typeof item === "string" ? item : item.restaurant_id)
     .filter(Boolean);
 
-  if (!ids.length) {
+  if (!linkedIds.length) {
     $("description").textContent = "لا يوجد مطعم مرتبط بهذا الحساب.";
     $("dashboard").hidden = true;
     return;
   }
 
+  const {data: currentUserData, error: currentUserError} = await client.auth.getUser();
+  if (currentUserError || !currentUserData?.user) {
+    $("dashboard").hidden = true;
+    message("تعذر التحقق من حساب المستخدم.");
+    return;
+  }
+
+  const {data: staffRows, error: staffError} = await client
+    .from("staff")
+    .select("restaurant_id,role")
+    .eq("user_id", currentUserData.user.id)
+    .in("restaurant_id", linkedIds);
+
+  if (staffError) {
+    $("dashboard").hidden = true;
+    message("تعذر التحقق من صلاحية المالك: " + staffError.message);
+    return;
+  }
+
+  const ids = (staffRows || [])
+    .filter(row => row.role === "owner" || row.role === "manager")
+    .map(row => row.restaurant_id);
+
+  if (!ids.length) {
+    $("dashboard").hidden = true;
+    $("description").textContent = "هذه اللوحة مخصصة للمالك أو المدير فقط.";
+    message("حساب الكاشير لا يملك صلاحية إدارة المطعم.");
+    return;
+  }
+
   if (ids.length !== 1) {
     $("dashboard").hidden = true;
-    $("description").textContent = "هذا الحساب مرتبط بأكثر من مطعم. حفاظًا على فصل حسابات الملاك، تم إيقاف لوحة الإدارة لهذا الحساب. تواصل مع مدير المنصة لتخصيص حساب مستقل لكل مطعم.";
-    message("تعذر فتح لوحة المالك: يجب أن يرتبط الحساب بمطعم واحد فقط.");
+    $("description").textContent = "هذا الحساب مرتبط بأكثر من مطعم. حفاظًا على فصل حسابات الإدارة، تم إيقاف اللوحة لهذا الحساب.";
+    message("تعذر فتح لوحة الإدارة: يجب أن يرتبط الحساب بمطعم واحد فقط.");
     return;
   }
 
