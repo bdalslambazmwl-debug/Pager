@@ -15,45 +15,101 @@ body.collected,body.gone{background:#d5dbd6}
 #n{font-size:min(42vw,220px);font-weight:800;line-height:1}
 #s{font-size:26px;font-weight:700}
 button{font:inherit;font-weight:700;border:0;border-radius:10px;padding:14px 22px;background:#12201c;color:#fff;margin-top:16px}
+#googleReview{background:#176b46;margin-top:8px}
 </style>
 </head>
 <body>
-<div>رقم طلبك</div>
+<div>رقم فاتورتك</div>
 <div id="n">-</div>
 <div id="s">جاري التحميل</div>
 <button id="snd">فعّل التنبيه الصوتي</button>
+<button id="googleReview" hidden>قيّمنا على Google</button>
 <script>
+const CFG=window.CFG;
 const U=CFG.url,K=CFG.key,$=i=>document.getElementById(i);
 const t=new URLSearchParams(location.search).get('t');
-let ac=null,last='',cnt=0,at=0;
-function ctx(){if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();ac.resume();return ac}
-function alertMe(){
-  try{
-    const c=ctx();
-    [880,1100,880,1100,880].forEach((f,i)=>{const o=c.createOscillator(),g=c.createGain();o.frequency.value=f;o.connect(g);g.connect(c.destination);g.gain.value=.5;o.start(c.currentTime+i*.3);o.stop(c.currentTime+i*.3+.2)});
-    navigator.vibrate&&navigator.vibrate([300,150,300,150,300]);
-  }catch(e){}
+let ac=null,last='',soundEnabled=localStorage.getItem('pager-customer-sound:'+t)==='1',reviewUrl=null;
+let alertTimer=null,alertStopped=localStorage.getItem('pager-customer-alert-stopped:'+t)==='1';
+$('snd').textContent=soundEnabled?'التنبيه محفوظ — اضغط لتشغيل الصوت':'فعّل التنبيه الصوتي';
+function ctx(){if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();return ac}
+function playFiveBeeps(){
+  if(!ac||ac.state!=='running')return;
+  for(let i=0;i<5;i++){
+    const o=ac.createOscillator(),g=ac.createGain();
+    o.type='sine';o.frequency.value=880;
+    g.gain.setValueAtTime(.18,ac.currentTime+i*.55);
+    o.connect(g);g.connect(ac.destination);
+    const start=ac.currentTime+i*.55;o.start(start);o.stop(start+.28);
+  }
+  if(navigator.vibrate)navigator.vibrate([180,100,180,100,180,100,180,100,180]);
 }
-$('snd').onclick=()=>{ctx();alertMe();$('snd').textContent='التنبيه الصوتي مفعّل'};
-['pointerdown','touchstart'].forEach(e=>addEventListener(e,()=>{try{ctx()}catch(x){}},{passive:true}));
+function stopAlert(){
+  if(alertTimer){clearInterval(alertTimer);alertTimer=null;}
+  if(navigator.vibrate)navigator.vibrate(0);
+}
+function startAlert(){
+  if(!soundEnabled||!ac||ac.state!=='running'||alertStopped||last!=='ready'||alertTimer)return;
+  playFiveBeeps();
+  alertTimer=setInterval(playFiveBeeps,4000);
+  $('snd').textContent='إيقاف التنبيه';
+}
+$('snd').onclick=async()=>{
+  try{
+    if(alertTimer){
+      stopAlert();alertStopped=true;
+      localStorage.setItem('pager-customer-alert-stopped:'+t,'1');
+      $('snd').textContent='تم إيقاف التنبيه';
+      return;
+    }
+    soundEnabled=true;localStorage.setItem('pager-customer-sound:'+t,'1');
+    alertStopped=false;localStorage.removeItem('pager-customer-alert-stopped:'+t);
+    const audio=ctx();
+    if(audio.state==='suspended')await audio.resume();
+    if(last==='ready'){
+      startAlert();
+      if(!alertTimer)$('snd').textContent='تعذر تشغيل الصوت — اضغط مرة أخرى';
+    }else{
+      $('snd').textContent='التنبيه الصوتي مفعّل';
+    }
+  }catch(e){$('snd').textContent='اضغط مرة أخرى لتفعيل الصوت';}
+};
+$('googleReview').onclick=()=>{if(reviewUrl)window.open(reviewUrl,'_blank','noopener,noreferrer')};
+async function loadGoogleReviewUrl(){
+  if(!t)return;
+  try{
+    const response=await fetch(U+'/rest/v1/rpc/customer_google_review_url_by_token',{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify({t})});
+    if(!response.ok)return;
+    const value=await response.json();
+    if(typeof value==='string'&&value){
+      const parsed=new URL(value);
+      if(parsed.protocol==='https:')reviewUrl=parsed.href;
+    }
+    $('googleReview').hidden=!(reviewUrl&&last==='collected');
+  }catch(e){reviewUrl=null;$('googleReview').hidden=true}
+}
 function render(o){
-  if(!o){document.body.className='gone';$('n').textContent='-';$('s').textContent='لم نجد هذا الطلب. تأكد من الرمز.';return}
-  document.body.className=o.status;$('n').textContent=o.number;
+  if(!o){document.body.className='gone';$('n').textContent='-';$('s').textContent='لم نجد هذا الطلب. تأكد من الرمز.';$('googleReview').hidden=true;return}
+  const becameReady=o.status==='ready'&&last!=='ready';
+  document.body.className=o.status;$('n').textContent=o.invoice_number||'—';
   const m={preparing:'جاري تحضير طلبك',ready:'طلبك جاهز، تفضّل بالاستلام',collected:'تم استلام الطلب، شكراً لك',cancelled:'تم إلغاء الطلب'};
   $('s').textContent=m[o.status]||'';
-  if(o.status==='ready'){
-    if(last!=='ready'){alertMe();at=Date.now();cnt=0}
-    else if(cnt<3&&Date.now()-at>120000){alertMe();at=Date.now();cnt++}
-  }
+  $('googleReview').hidden=!(o.status==='collected'&&reviewUrl);
+  if(o.status!=='ready'&&last==='ready'){stopAlert();alertStopped=false;localStorage.removeItem('pager-customer-alert-stopped:'+t);}
   last=o.status;
+  if(o.status==='ready'){
+    if(alertStopped){$('snd').textContent='تم إيقاف التنبيه';}
+    else if(becameReady&&soundEnabled&&ac&&ac.state==='running')startAlert();
+    else $('snd').textContent=soundEnabled?'التنبيه مفعّل — يصدر الصوت عند جاهزية الطلب':'فعّل التنبيه الصوتي';
+  }else if(soundEnabled){$('snd').textContent='التنبيه الصوتي مفعّل';}
 }
 async function poll(){
   try{
-    const r=await fetch(U+'/rest/v1/rpc/order_status_by_token',{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify({t})});
-    const d=await r.json();render(Array.isArray(d)?d[0]:null);
+    const r=await fetch(U+'/rest/v1/rpc/customer_invoice_status_by_token',{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify({t})});
+    const d=await r.json();render(Array.isArray(d)?(d[0]||null):d);
   }catch(e){}
 }
-poll();setInterval(poll,3000);
+
+loadGoogleReviewUrl();poll();setInterval(poll,3000);
 </script>
 </body>
 </html>
