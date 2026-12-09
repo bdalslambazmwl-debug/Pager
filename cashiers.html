@@ -1,2 +1,85 @@
 <!doctype html>
-<html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>إدارة الكاشير - رنين</title><body><h1>إدارة حسابات الكاشير</h1><p>جارٍ تجهيز إدارة حسابات الكاشير.</p><a href="owner.html">رجوع إلى لوحة المالك</a></body></html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>إدارة الكاشير | رنين</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:14px;background:#f3f5f8;color:#172338;font-family:Arial,sans-serif;line-height:1.6}
+main{max-width:720px;margin:18px auto;background:#fff;border-radius:20px;padding:20px;box-shadow:0 12px 40px #14243a12}
+h1{font-size:23px;margin:0}p{color:#68758a}.card{border:1px solid #e8eaf0;border-radius:14px;padding:15px;margin-top:14px}
+input,button{font:inherit;width:100%;padding:12px;margin-top:8px;border-radius:10px}
+input{border:1px solid #dfe4eb}button{border:0;background:#203653;color:#fff;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.5}.green{background:#176747}.red{background:#a9322a}.light{background:#eef0f3;color:#344054}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #edf0f3;flex-wrap:wrap}
+.row:last-child{border:0}.actions{display:flex;gap:6px}.actions button{width:auto;padding:8px 10px;margin:0;font-size:13px}
+.msg{min-height:25px;color:#a9322a}.ok{color:#176747}[hidden]{display:none!important}
+</style></head>
+<body><main>
+<h1>إدارة حسابات الكاشير</h1>
+<p id="restaurant">جارٍ التحقق من حساب المالك...</p>
+<div id="msg" class="msg"></div>
+<section id="panel" hidden>
+<div class="card">
+<h3>إضافة كاشير</h3>
+<p>اسم المستخدم فريد في منصة رنين. الحد الأعلى كاشيران لكل مطعم.</p>
+<input id="username" maxlength="24" autocomplete="off" autocapitalize="none" placeholder="اسم المستخدم بالإنجليزية">
+<input id="password" type="password" minlength="8" maxlength="72" placeholder="كلمة المرور (8 أحرف على الأقل)">
+<button id="create" class="green">إنشاء الحساب</button>
+</div>
+<div class="card"><h3>الحسابات الحالية</h3><div id="list">جارٍ التحميل...</div></div>
+</section>
+<button id="back" class="light">رجوع إلى لوحة المالك</button>
+</main>
+<script>
+(() => {
+const URL="https://vssbdzwvztgvwlxbsjym.supabase.co";
+const KEY="sb_publishable_4FxSwFKY44yRKerqxacjpQ_VwoOXLWD";
+const $=id=>document.getElementById(id), client=window.supabase.createClient(URL,KEY);
+let rid="";
+function msg(t,ok=false){$("msg").textContent=t;$("msg").className="msg"+(ok?" ok":"")}
+async function call(action,extra={}){const {data,error}=await client.functions.invoke("cashier-management",{body:{action,restaurant_id:rid,...extra}});if(error||data?.error)throw new Error(data?.error||error.message);return data}
+async function load(){
+ const box=$("list");box.textContent="جارٍ التحميل...";
+ try{
+  const result=await call("list");box.replaceChildren();
+  if(!result.accounts.length){box.textContent="لا توجد حسابات كاشير.";return}
+  result.accounts.forEach(a=>{
+   const row=document.createElement("div");row.className="row";
+   const info=document.createElement("div"),name=document.createElement("strong"),state=document.createElement("small");
+   name.textContent=a.username;state.textContent=a.is_active?" — نشط":" — موقوف";info.append(name,state);
+   const actions=document.createElement("div");actions.className="actions";
+   const toggle=document.createElement("button");toggle.className=a.is_active?"red":"green";toggle.textContent=a.is_active?"إيقاف":"تفعيل";
+   toggle.onclick=async()=>{toggle.disabled=true;try{await call("set_active",{account_id:a.id,active:!a.is_active});msg("تم تحديث حالة الحساب.",true);await load()}catch(e){msg(e.message);toggle.disabled=false}};
+   const reset=document.createElement("button");reset.className="light";reset.textContent="تغيير كلمة المرور";
+   reset.onclick=async()=>{const p=prompt("أدخل كلمة المرور الجديدة (8 أحرف على الأقل):");if(p===null)return;if(p.length<8||p.length>72){msg("كلمة المرور يجب أن تكون 8–72 حرفًا.");return}try{await call("set_password",{account_id:a.id,password:p});msg("تم تغيير كلمة المرور.",true)}catch(e){msg(e.message)}};
+   actions.append(toggle,reset);row.append(info,actions);box.append(row);
+  });
+ }catch(e){box.textContent=e.message}
+}
+async function init(){
+ const {data:{session}}=await client.auth.getSession();
+ if(!session){$("restaurant").textContent="سجّل الدخول من لوحة المالك أولًا.";msg("لا توجد جلسة دخول.");return}
+ const {data:user}=await client.auth.getUser();if(!user?.user){msg("تعذر التحقق من الحساب.");return}
+ const {data:ids,error}=await client.rpc("my_restaurants");if(error){msg(error.message);return}
+ const list=(ids||[]).map(x=>typeof x==="string"?x:x.restaurant_id).filter(Boolean);
+ const {data:staff,error:se}=await client.from("staff").select("restaurant_id,role").eq("user_id",user.user.id).in("restaurant_id",list);
+ if(se){msg("تعذر التحقق من الصلاحيات.");return}
+ const allowed=(staff||[]).filter(x=>["owner","manager"].includes(x.role)).map(x=>x.restaurant_id);
+ if(allowed.length!==1){msg("هذه الصفحة تتطلب مالكًا أو مديرًا لمطعم واحد.");return}
+ rid=allowed[0];const {data:r,error:re}=await client.from("restaurants").select("name").eq("id",rid).single();
+ if(re){msg("تعذر تحميل المطعم.");return}
+ $("restaurant").textContent="المطعم: "+r.name;$("panel").hidden=false;await load();
+}
+$("create").onclick=async()=>{
+ const username=$("username").value.trim().toLowerCase(),password=$("password").value;
+ if(!/^[a-z0-9._-]{3,24}$/.test(username)){msg("اسم المستخدم 3–24 حرفًا إنجليزيًا صغيرًا أو رقمًا أو (._-).");return}
+ if(password.length<8||password.length>72){msg("كلمة المرور يجب أن تكون 8–72 حرفًا.");return}
+ $("create").disabled=true;
+ try{await call("create",{username,password});$("username").value="";$("password").value="";msg("تم إنشاء حساب الكاشير.",true);await load()}
+ catch(e){msg(e.message)}finally{$("create").disabled=false}
+};
+$("back").onclick=()=>location.href="owner.html";
+init().catch(e=>msg(e.message));
+})();
+</script></body></html>
