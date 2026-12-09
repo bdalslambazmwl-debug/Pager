@@ -117,6 +117,20 @@ Deno.serve(async (req: Request) => {
       return respond({ success: true, username });
     }
 
+    if (action === "set_password") {
+      const accountId = typeof payload?.account_id === "string" ? payload.account_id : "";
+      const password = typeof payload?.password === "string" ? payload.password : "";
+      if (password.length < 8 || password.length > 72) {
+        return respond({ error: "كلمة المرور يجب أن تكون من 8 إلى 72 حرفًا." }, 400);
+      }
+      const { data: account, error: accountError } = await admin.from("cashier_accounts")
+        .select("id,user_id").eq("id", accountId).eq("restaurant_id", restaurantId).maybeSingle();
+      if (accountError || !account) return respond({ error: "حساب الكاشير غير موجود." }, 404);
+      const { error: passwordError } = await admin.auth.admin.updateUserById(account.user_id, { password });
+      if (passwordError) return respond({ error: "تعذر تحديث كلمة المرور." }, 500);
+      return respond({ success: true });
+    }
+
     if (action === "set_active") {
       const accountId = typeof payload?.account_id === "string" ? payload.account_id : "";
       const active = payload?.active === true;
