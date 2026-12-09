@@ -117,8 +117,56 @@ Deno.serve(async (req: Request) => {
       }, 404);
     }
 
-    // Every restaurant owner must use a new, dedicated auth account.
-    // Existing accounts are rejected; never issue a magic link as a fallback.
+    // Reuse an existing account only when it is already an owner of another restaurant.
+    // This prevents accidentally turning a cashier-only account into an owner.
+    let existingUser: { id: string; email?: string } | null = null;
+    for (let page = 1; page <= 100; page++) {
+      const { data: usersPage, error: usersError } =
+        await adminClient.auth.admin.listUsers({ page, perPage: 1000 });
+      if (usersError) {
+        return respond({ error: "Could not check existing account: " + usersError.message }, 500);
+      }
+      existingUser = usersPage.users.find(
+        (user) => (user.email || "").trim().toLowerCase() === email
+      ) || null;
+      if (existingUser || usersPage.users.length < 1000) break;
+    }
+
+    if (existingUser) {
+      const { data: ownerRows, error: ownerRowsError } = await adminClient
+        .from("staff")
+        .select("restaurant_id")
+        .eq("user_id", existingUser.id)
+        .eq("role", "owner")
+        .limit(1);
+
+      if (ownerRowsError) {
+        return respond({ error: "Could not verify existing owner account: " + ownerRowsError.message }, 500);
+      }
+      if (!ownerRows || ownerRows.length === 0) {
+        return respond({
+          error: "هذا البريد مسجل، لكنه ليس حساب مالك مطعم. لم يتم إجراء أي تغيير.",
+          code: "EXISTING_ACCOUNT_NOT_OWNER",
+        }, 409);
+      }
+
+      const { error: linkError } = await adminClient.from("staff").upsert({
+        user_id: existingUser.id,
+        restaurant_id: restaurantId,
+        role: "owner",
+      }, { onConflict: "user_id,restaurant_id" });
+
+      if (linkError) {
+        return respond({ error: "Could not link existing owner: " + linkError.message }, 500);
+      }
+
+      return respond({
+        success: true,
+        linked_existing_account: true,
+        message: "تم ربط حساب المالك الموجود بالمطعم بنجاح.",
+      });
+    }
+
     const inviteResult = await adminClient.auth.admin.generateLink({
       type: "invite",
       email,
@@ -130,15 +178,8 @@ Deno.serve(async (req: Request) => {
     const inviteError = inviteResult.error;
 
     if (inviteError) {
-      const alreadyExists = /already registered|already been registered|user already|already exists/i.test(inviteError.message);
-      return respond({
-        error: alreadyExists
-          ? "هذا البريد مستخدم مسبقًا. استخدم بريدًا إلكترونيًا مستقلًا لهذا المطعم."
-          : inviteError.message,
-        code: alreadyExists ? "OWNER_EMAIL_ALREADY_REGISTERED" : undefined,
-      }, 409);
+      return respond({ error: inviteError.message }, 409);
     }
-
     if (!invitation?.user || !invitation?.properties?.action_link) {
       return respond({ error: "Could not create an invitation link" }, 400);
     }
@@ -148,11 +189,9 @@ Deno.serve(async (req: Request) => {
       restaurant_id: restaurantId,
       role: "owner",
     }, { onConflict: "user_id,restaurant_id" });
-const createdNewUser = true;
+
     if (staffError) {
-      if (createdNewUser) {
-        await adminClient.auth.admin.deleteUser(invitation.user.id);
-      }
+      await adminClient.auth.admin.deleteUser(invitation.user.id);
       return respond({ error: "Could not link owner to restaurant: " + staffError.message }, 500);
     }
 
