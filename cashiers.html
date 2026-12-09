@@ -62,6 +62,14 @@ async function call(action,extra={}){
  if(data?.error) throw new Error(data.error);
  return data;
 }
+async function refreshBranches(){
+ const {data,error}=await client.from("branches").select("id,name").eq("restaurant_id",rid).order("created_at");
+ if(error){msg("تعذر تحميل فروع المطعم: "+error.message);throw error}
+ branchRows=data||[];
+ const select=$("newBranchSelect");
+ select.replaceChildren(...branchRows.map(b=>{const o=document.createElement("option");o.value=b.id;o.textContent=b.name;return o;}));
+ if(!branchRows.length)msg("لا توجد فروع لهذا المطعم. أضف فرعًا أولًا.");
+}
 async function load(){
  const box=$("list");box.textContent="جارٍ التحميل...";
  try{
@@ -110,16 +118,19 @@ async function init(){
   const selected=restaurantRows.find(r=>r.id===rid);
   $("restaurant").textContent="المطعم: "+(selected?.name||"");
   msg("");
+  await refreshBranches();
   await load();
  });
  await load();
 }
 $("create").onclick=async()=>{
  const username=$("username").value.trim().toLowerCase(),password=$("password").value;
+ const branch_id=$("newBranchSelect").value;
+ if(!branch_id){msg("اختر فرع الكاشير أولًا.");return}
  if(!/^[a-z0-9._-]{3,24}$/.test(username)){msg("اسم المستخدم 3–24 حرفًا إنجليزيًا صغيرًا أو رقمًا أو (._-).");return}
  if(password.length<8||password.length>72){msg("كلمة المرور يجب أن تكون 8–72 حرفًا.");return}
  $("create").disabled=true;
- try{await call("create",{username,password});$("username").value="";$("password").value="";msg("تم إنشاء حساب الكاشير.",true);await load()}
+ try{await call("create",{username,password,branch_id});$("username").value="";$("password").value="";msg("تم إنشاء حساب الكاشير وربطه بالفرع.",true);await load()}
  catch(e){msg(e.message)}finally{$("create").disabled=false}
 };
 $("back").onclick=()=>location.href="owner.html";
