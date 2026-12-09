@@ -123,7 +123,7 @@ Deno.serve(async (req: Request) => {
     if (action === "list") {
       const { data, error } = await admin
         .from("cashier_accounts")
-        .select("id,username,is_active,created_at")
+        .select("id,username,is_active,branch_id,created_at")
         .eq("restaurant_id", restaurantId)
         .order("created_at", { ascending: true });
 
@@ -151,6 +151,21 @@ Deno.serve(async (req: Request) => {
         typeof payload?.password === "string"
           ? payload.password
           : "";
+      const branchId =
+        typeof payload?.branch_id === "string" ? payload.branch_id : "";
+
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(branchId)) {
+        return respond({ error: "يجب اختيار فرع للكاشير." }, 400);
+      }
+      const { data: branch, error: branchError } = await admin
+        .from("branches")
+        .select("id")
+        .eq("id", branchId)
+        .eq("restaurant_id", restaurantId)
+        .maybeSingle();
+      if (branchError || !branch) {
+        return respond({ error: "الفرع المحدد لا يتبع هذا المطعم." }, 400);
+      }
 
       if (!/^[a-z0-9._-]{3,24}$/.test(username)) {
         return respond({
@@ -199,6 +214,7 @@ Deno.serve(async (req: Request) => {
         .insert({
           username,
           restaurant_id: restaurantId,
+          branch_id: branchId,
           user_id: userId,
           is_active: true,
         });
@@ -226,6 +242,7 @@ Deno.serve(async (req: Request) => {
         .insert({
           user_id: userId,
           restaurant_id: restaurantId,
+          branch_id: branchId,
           role: "cashier",
         });
 
@@ -250,6 +267,38 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    // تعيين أو تغيير فرع الكاشير.
+    if (action === "set_branch") {
+      const accountId = typeof payload?.account_id === "string" ? payload.account_id : "";
+      const branchId = typeof payload?.branch_id === "string" ? payload.branch_id : "";
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(branchId)) {
+        return respond({ error: "اختر فرعًا صحيحًا." }, 400);
+      }
+      const { data: branch, error: branchError } = await admin
+        .from("branches").select("id")
+        .eq("id", branchId).eq("restaurant_id", restaurantId).maybeSingle();
+      if (branchError || !branch) return respond({ error: "الفرع لا يتبع هذا المطعم." }, 400);
+
+      const { data: account, error: accountError } = await admin
+        .from("cashier_accounts")
+        .select("id,user_id,is_active")
+        .eq("id", accountId).eq("restaurant_id", restaurantId).maybeSingle();
+      if (accountError || !account) return respond({ error: "حساب الكاشير غير موجود." }, 404);
+
+      const { error: accountUpdateError } = await admin
+        .from("cashier_accounts").update({ branch_id: branchId }).eq("id", account.id);
+      if (accountUpdateError) return respond({ error: "تعذر حفظ فرع الحساب." }, 500);
+
+      if (account.is_active) {
+        const { error: staffUpdateError } = await admin.from("staff").upsert({
+          user_id: account.user_id, restaurant_id: restaurantId,
+          branch_id: branchId, role: "cashier",
+        }, { onConflict: "user_id,restaurant_id" });
+        if (staffUpdateError) return respond({ error: "تعذر تحديث صلاحية فرع الكاشير." }, 500);
+      }
+      return respond({ success: true, branch_id: branchId });
+    }
+
     // تغيير كلمة مرور الكاشير.
     if (action === "set_password") {
       const accountId =
@@ -271,7 +320,7 @@ Deno.serve(async (req: Request) => {
       const { data: account, error: accountError } =
         await admin
           .from("cashier_accounts")
-          .select("id,user_id")
+          .select("id,user_id,branch_id")
           .eq("id", accountId)
           .eq("restaurant_id", restaurantId)
           .maybeSingle();
@@ -322,11 +371,15 @@ Deno.serve(async (req: Request) => {
       }
 
       if (active) {
+        if (!account.branch_id) {
+          return respond({ error: "عيّن فرعًا لهذا الحساب أولًا." }, 400);
+        }
         const { error: linkError } = await admin
           .from("staff")
           .upsert({
             user_id: account.user_id,
             restaurant_id: restaurantId,
+            branch_id: account.branch_id,
             role: "cashier",
           }, {
             onConflict: "user_id,restaurant_id",
