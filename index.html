@@ -64,7 +64,7 @@ header button{width:auto;margin:0;padding:8px 14px}
 <div id="m" class="hide"><div><span id="mLabel">رقم الفاتورة</span><b id="mn"></b><span id="mq"></span><small id="ml"></small><button id="mc" class="p">إغلاق</button></div></div>
 <script>
 const U=CFG.url,K=CFG.key,$=i=>document.getElementById(i);
-let S=JSON.parse(localStorage.getItem('sess')||'null'),ctx=null,tm=null,orders=[],branchList=[],knownOrderStatuses=null,soundEnabled=false,audioCtx=null;
+let S=JSON.parse(localStorage.getItem('sess')||'null'),ctx=null,tm=null,orders=[],completedOrders=[],branchList=[],knownOrderStatuses=null,soundEnabled=false,audioCtx=null;
 const show=v=>{$('login').classList.toggle('hide',v!=='login');$('app').classList.toggle('hide',v!=='app')};
 async function tok(g,d){
   const r=await fetch(U+'/auth/v1/token?grant_type='+g,{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify(d)});
@@ -139,6 +139,7 @@ $('soundToggle').onclick=async()=>{
 async function load(){
   try{
     const latest=await api('/rest/v1/orders?select=id,number,invoice_number,token,status,total_amount,table_number,customer_phone&branch_id=eq.'+ctx.bid+'&status=in.(preparing,ready)&order=number.desc');
+    const completed=await api('/rest/v1/orders?select=id,number,invoice_number,status,total_amount&branch_id=eq.'+ctx.bid+'&status=eq.collected&order=number.desc&limit=50');
     if(knownOrderStatuses===null){knownOrderStatuses=new Map(latest.map(o=>[o.id,o.status]));}
     else {
       const becameReady=latest.some(o=>o.status==='ready'&&knownOrderStatuses.get(o.id)==='preparing');
@@ -146,6 +147,7 @@ async function load(){
       if(becameReady)playFiveAlertBeeps();
     }
     orders=latest;
+    completedOrders=completed;
     await Promise.all(orders.map(async o=>{
       try{o.items=await api('/rest/v1/order_items?select=item_name,quantity,line_total&order_id=eq.'+o.id)}catch(e){o.items=[];o.itemsError=true}
     }));
@@ -180,11 +182,13 @@ function draw(){
   const activeValue=activeId?active.value:null;
   const activeStart=activeId?active.selectionStart:null;
   const activeEnd=activeId?active.selectionEnd:null;
-  if(!orders.length){L.innerHTML='<p class="empty">لا توجد طلبات نشطة حالياً.</p>';return}
-  L.innerHTML=orders.map(o=>{
-    const customerInfo='<div class="customer-order-info">'+(o.table_number?'<div>🪑 الطاولة: <b>'+esc(o.table_number)+'</b></div>':'')+(o.customer_phone?'<div>📞 جوال العميل: <b>'+esc(o.customer_phone)+'</b></div>':'')+'</div>';const detail=o.itemsError?'<small>تفاصيل الأصناف ستظهر بعد تفعيل تحديث قاعدة البيانات.</small>':(o.items||[]).map(i=>'<div>'+esc(i.item_name)+' × '+Number(i.quantity)+' <small>('+Number(i.line_total).toFixed(2)+' ر.س)</small></div>').join('')||(ctx.mode==='cashier_only'?'<small>طلب كاشير — لا توجد أصناف إلكترونية.</small>':'<small>لا توجد تفاصيل أصناف لهذا الطلب.</small>');
+  const activeHtml=orders.length?orders.map(o=>{
+    const customerInfo='<div class="customer-order-info">'+(o.table_number?'<div>🪑 الطاولة: <b>'+esc(o.table_number)+'</b></div>':'')+(o.customer_phone?'<div>📞 جوال العميل: <b>'+esc(o.customer_phone)+'</b></div>':'')+'</div>';
+    const detail=o.itemsError?'<small>تفاصيل الأصناف ستظهر بعد تفعيل تحديث قاعدة البيانات.</small>':(o.items||[]).map(i=>'<div>'+esc(i.item_name)+' × '+Number(i.quantity)+' <small>('+Number(i.line_total).toFixed(2)+' ر.س)</small></div>').join('')||(ctx.mode==='cashier_only'?'<small>طلب كاشير — لا توجد أصناف إلكترونية.</small>':'<small>لا توجد تفاصيل أصناف لهذا الطلب.</small>');
     return '<div class="order '+(o.status==='ready'?'ready':'')+'"><div class="row"><b>'+Number(o.number)+'</b><span>'+(o.status==='ready'?'جاهز':'قيد التحضير')+'</span><button data-a="qr" data-i="'+o.id+'">QR</button>'+(o.status==='ready'?'<button class="p" data-a="done" data-i="'+o.id+'">تم الاستلام</button>':'<button class="p" data-a="ready" data-i="'+o.id+'">جاهز</button>')+'</div><div class="invoice-box"><input id="inv-'+o.id+'" type="text" inputmode="numeric" placeholder="رقم الفاتورة الذي يكتبه الكاشير" value="'+esc(o.invoice_number||'')+'"><button data-a="saveInvoice" data-i="'+o.id+'">حفظ الفاتورة</button></div><div class="invoice-hint">رقم الطلب اليومي: '+Number(o.number)+' — مستقل عن رقم الفاتورة</div><div class="details">'+customerInfo+detail+'<strong>الإجمالي: '+Number(o.total_amount||0).toFixed(2)+' ر.س</strong></div></div>';
-  }).join('');
+  }).join(''):'<p class="empty">لا توجد طلبات نشطة حالياً.</p>';
+  const completedHtml=completedOrders.length?completedOrders.map(o=>'<div class="order"><div class="row"><b>الطلب اليومي: '+Number(o.number)+'</b><span>تم الاستلام</span></div><div class="details">رقم الفاتورة: '+(o.invoice_number?esc(o.invoice_number):'لم تُسجّل')+'<br><strong>الإجمالي: '+Number(o.total_amount||0).toFixed(2)+' ر.س</strong></div></div>').join(''):'<p class="empty">لا توجد طلبات مكتملة لهذا الفرع.</p>';
+  L.innerHTML='<h3>الطلبات الحالية</h3>'+activeHtml+'<h3>الطلبات المكتملة</h3>'+completedHtml;
   if(activeId){
     const restored=$(activeId);
     if(restored){
