@@ -196,6 +196,12 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 <h3>مطاعمي</h3>
 <select id="restaurantSelect"></select>
 
+<h3>حسابات الكاشير</h3>
+<section class="restaurant">
+  <p>إضافة وإيقاف حسابات الكاشير وتغيير كلمات المرور. الحد الأعلى كاشيران لكل مطعم.</p>
+  <button id="manageCashiersButton" type="button" class="green">إدارة حسابات الكاشير</button>
+</section>
+
 <h3>إدارة الفروع</h3>
 <section class="restaurant" id="branchManagement">
   <form id="branchForm">
@@ -1486,6 +1492,8 @@ $("historySearch").addEventListener("input", () => {
     ? "نتائج البحث: " + visible + " من " + cards.length
     : "عدد الطلبات: " + cards.length;
 });
+
+$("manageCashiersButton").addEventListener("click", () => { location.href = "cashiers.html"; });
 
 $("logoutButton").addEventListener("click", async () => {
   const {error} = await client.auth.signOut();
