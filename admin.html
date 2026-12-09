@@ -144,7 +144,8 @@
         <option value="pending">معلّقة</option>
       </select>
       <textarea id="paymentNotes" rows="2" placeholder="ملاحظات (اختياري)" style="box-sizing:border-box;width:100%;padding:12px;margin:7px 0;border:1px solid #ddd;border-radius:8px;font-size:16px"></textarea>
-      <button id="addPaymentBtn">حفظ الدفعة</button>\n      <button id="previewPaymentBtn" type="button" class="secondary">معاينة شكل الإيصال (تجريبي)</button>
+      <button id="addPaymentBtn">حفظ الدفعة</button>
+      <button id="previewPaymentBtn" type="button" class="secondary">معاينة شكل الإيصال (تجريبي)</button>
     </section>
 
     <section>
@@ -275,7 +276,8 @@ window.addEventListener("unhandledrejection", event => {
       return;
     }
 
-    restaurants = r.data || [];\n    subscriptions = s.data || [];
+    restaurants = r.data || [];
+    subscriptions = s.data || [];
     $("restaurantCount").textContent = restaurants.length;
     $("branchCount").textContent = (b.data || []).length;
     $("subscriptionCount").textContent = (s.data || []).length;
@@ -525,7 +527,8 @@ window.addEventListener("unhandledrejection", event => {
     location.reload();
   };
 
-  $("refreshBtn").onclick = loadData;\n  $("paymentRestaurant").addEventListener("change", populatePaymentSubscriptions);
+  $("refreshBtn").onclick = loadData;
+  $("paymentRestaurant").addEventListener("change", populatePaymentSubscriptions);
 
   $("addRestaurantBtn").onclick = async () => {
     const name = $("restaurantName").value.trim();
