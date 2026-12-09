@@ -160,6 +160,16 @@
 </main>
 
 <script>
+window.addEventListener("error", event => {
+  const box = document.getElementById("loginMessage");
+  if (box) box.textContent = "تعذر تشغيل صفحة الدخول: " + (event.message || "خطأ في تحميل أحد ملفات الصفحة");
+});
+window.addEventListener("unhandledrejection", event => {
+  const box = document.getElementById("loginMessage");
+  if (box) box.textContent = "تعذر إكمال الاتصال: " + (event.reason?.message || String(event.reason || "خطأ غير معروف"));
+});
+</script>
+<script>
 (() => {
   const $ = id => document.getElementById(id);
 
@@ -170,6 +180,11 @@
 
   if (!window.CFG || !window.CFG.url || !window.CFG.key) {
     $("loginMessage").textContent = "تعذر تحميل config.js أو إعدادات الاتصال.";
+    return;
+  }
+
+  if (!window.supabase || typeof window.supabase.createClient !== "function") {
+    $("loginMessage").textContent = "تعذر تحميل مكتبة الاتصال بـ Supabase. تحقق من اتصال الإنترنت ثم حدّث الصفحة.";
     return;
   }
 
@@ -417,19 +432,27 @@
   }
 
   $("loginBtn").onclick = async () => {
+    const button = $("loginBtn");
+    button.disabled = true;
     $("loginMessage").textContent = "جاري تسجيل الدخول...";
 
-    const { error } = await client.auth.signInWithPassword({
-      email: $("email").value.trim(),
-      password: $("password").value
-    });
+    try {
+      const { error } = await client.auth.signInWithPassword({
+        email: $("email").value.trim(),
+        password: $("password").value
+      });
 
-    if (error) {
-      $("loginMessage").textContent = error.message;
-      return;
+      if (error) {
+        $("loginMessage").textContent = error.message;
+        return;
+      }
+
+      await verifyAdmin();
+    } catch (error) {
+      $("loginMessage").textContent = "تعذر إكمال تسجيل الدخول: " + (error?.message || "خطأ غير معروف");
+    } finally {
+      button.disabled = false;
     }
-
-    await verifyAdmin();
   };
 
   $("resetCashierPasswordBtn").onclick = async () => {
