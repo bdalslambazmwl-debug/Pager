@@ -3,6 +3,7 @@
 
 begin;
 
+drop policy if exists branches_b_all on public.branches;
 drop policy if exists b_all on public.branches;
 drop policy if exists categories_restaurant_staff on public.menu_categories;
 drop policy if exists items_restaurant_staff on public.menu_items;
