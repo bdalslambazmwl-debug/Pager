@@ -87,35 +87,9 @@ Deno.serve(async (req: Request) => {
       global: { fetch: adminFetch },
     });
 
-    const { data: restaurant, error: restaurantError } = await adminClient
-      .from("restaurants")
-      .select("id")
-      .eq("id", restaurantId)
-      .maybeSingle();
-
-    if (restaurantError) {
-      console.error("Restaurant lookup failed", {
-        restaurantId,
-        message: restaurantError.message,
-        code: restaurantError.code,
-      });
-      return respond({
-        error: "Restaurant lookup failed",
-        details: restaurantError.message,
-        code: restaurantError.code,
-      }, 500);
-    }
-
-    if (!restaurant) {
-      console.error("Restaurant does not exist in the function project", {
-        restaurantId,
-        supabaseUrl,
-      });
-      return respond({
-        error: "Restaurant not found in the function's Supabase project",
-        restaurant_id: restaurantId,
-      }, 404);
-    }
+    // Avoid direct SELECT on public.restaurants: staging may restrict it.
+    // The staff upsert below relies on the restaurant_id foreign key, which
+    // rejects unknown restaurant IDs without needing a separate table read.
 
     // Reuse an existing account only when it is already an owner of another restaurant.
     // This prevents accidentally turning a cashier-only account into an owner.
