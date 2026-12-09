@@ -113,6 +113,7 @@ async function init(){
  rid=selector.value;
  $("restaurant").textContent="المطعم: "+(restaurantRows.find(r=>r.id===rid)?.name||"");
  $("panel").hidden=false;
+ await refreshBranches();
  selector.addEventListener("change",async()=>{
   rid=selector.value;
   const selected=restaurantRows.find(r=>r.id===rid);
