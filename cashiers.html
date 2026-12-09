@@ -44,7 +44,22 @@ if(!cfg?.url||!cfg?.key){$("msg").textContent="إعدادات الاتصال غ�
 const client=window.supabase.createClient(cfg.url,cfg.key);
 let rid="";
 function msg(t,ok=false){$("msg").textContent=t;$("msg").className="msg"+(ok?" ok":"")}
-async function call(action,extra={}){const {data,error}=await client.functions.invoke("cashier-management",{body:{action,restaurant_id:rid,...extra}});if(error||data?.error)throw new Error(data?.error||error.message);return data}
+async function call(action,extra={}){
+ const {data,error}=await client.functions.invoke("cashier-management",{body:{action,restaurant_id:rid,...extra}});
+ if(error){
+  let detail=error.message||"تعذر الاتصال بوظيفة إدارة الكاشير.";
+  try{
+   const response=error.context;
+   if(response && typeof response.json==="function"){
+    const body=await response.clone().json();
+    if(body?.error) detail=body.error;
+   }
+  }catch(_){}
+  throw new Error(detail);
+ }
+ if(data?.error) throw new Error(data.error);
+ return data;
+}
 async function load(){
  const box=$("list");box.textContent="جارٍ التحميل...";
  try{
