@@ -196,7 +196,7 @@ with check (restaurant_id in (select public.my_restaurants()));
 create policy items_platform_admin on public.menu_items for all to authenticated
 using (public.is_platform_admin()) with check (public.is_platform_admin());
 
-create policy orders_o_all on public.orders for all to public
+create policy o_all on public.orders for all to public
 using (restaurant_id in (select public.my_restaurants()))
 with check (restaurant_id in (select public.my_restaurants()));
 create policy orders_platform_admin on public.orders for all to authenticated
