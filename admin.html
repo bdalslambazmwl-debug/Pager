@@ -179,6 +179,27 @@
   );
 
   let restaurants = [];
+  let subscriptions = [];
+
+  function populatePaymentSubscriptions() {
+    const select = $("paymentSubscription");
+    const restaurantId = $("paymentRestaurant").value;
+    const previous = select.value;
+    select.replaceChildren();
+    const none = document.createElement("option");
+    none.value = "";
+    none.textContent = "بدون ربط باشتراك محدد";
+    select.appendChild(none);
+    subscriptions.filter(sub => sub.restaurant_id === restaurantId).forEach(sub => {
+      const option = document.createElement("option");
+      option.value = sub.id;
+      option.textContent = sub.plan_name;
+      select.appendChild(option);
+    });
+    if ([...select.options].some(option => option.value === previous)) {
+      select.value = previous;
+    }
+  }
 
   $("subscriptionStart").value = new Date().toLocaleDateString("en-CA");
   $("paymentDate").value = new Date().toLocaleDateString("en-CA");
@@ -239,7 +260,7 @@
       return;
     }
 
-    restaurants = r.data || [];
+    restaurants = r.data || [];\n    subscriptions = s.data || [];
     $("restaurantCount").textContent = restaurants.length;
     $("branchCount").textContent = (b.data || []).length;
     $("subscriptionCount").textContent = (s.data || []).length;
@@ -256,21 +277,7 @@
       });
     });
 
-    const paymentSubscription = $("paymentSubscription");
-    const selectedPaymentSubscription = paymentSubscription.value;
-    paymentSubscription.replaceChildren();
-    const noSubscription = document.createElement("option");
-    noSubscription.value = "";
-    noSubscription.textContent = "بدون ربط باشتراك محدد";
-    paymentSubscription.appendChild(noSubscription);
-    (s.data || []).forEach(sub => {
-      const restaurant = restaurants.find(item => item.id === sub.restaurant_id);
-      const option = document.createElement("option");
-      option.value = sub.id;
-      option.textContent = (restaurant?.name || "مطعم") + " — " + sub.plan_name;
-      paymentSubscription.appendChild(option);
-    });
-    if (selectedPaymentSubscription) paymentSubscription.value = selectedPaymentSubscription;
+    populatePaymentSubscriptions();
 
     const paymentsList = $("paymentsList");
     paymentsList.replaceChildren();
@@ -345,7 +352,7 @@
       editButton.dataset.id = sub.id;
       const renewButton = document.createElement("button");
       renewButton.type = "button";
-      renewButton.textContent = "تجديد شهر";
+      renewButton.textContent = "تجديد حسب الخطة";
       renewButton.dataset.subscriptionAction = "renew";
       renewButton.dataset.id = sub.id;
       actions.append(editButton, renewButton);
@@ -495,7 +502,7 @@
     location.reload();
   };
 
-  $("refreshBtn").onclick = loadData;
+  $("refreshBtn").onclick = loadData;\n  $("paymentRestaurant").addEventListener("change", populatePaymentSubscriptions);
 
   $("addRestaurantBtn").onclick = async () => {
     const name = $("restaurantName").value.trim();
@@ -725,18 +732,31 @@
     }
 
     if (action === "renew") {
-      if (!confirm("تأكيد تجديد اشتراك " + sub.plan_name + " لمدة شهر؟")) return;
-      const currentEnd = sub.ends_at ? new Date(sub.ends_at) : new Date();
-      const start = currentEnd > new Date() ? currentEnd : new Date();
+      const normalizedPlan = String(sub.plan_name || "").trim().toLowerCase();
+      const isAnnual = normalizedPlan.includes("سنوي") ||
+        normalizedPlan.includes("annual") || normalizedPlan.includes("year");
+      const durationLabel = isAnnual ? "سنة" : "شهر";
+      if (!confirm("تأكيد تجديد اشتراك " + sub.plan_name + " لمدة " + durationLabel + "؟")) return;
+
+      const now = new Date();
+      const currentEnd = sub.ends_at ? new Date(sub.ends_at) : now;
+      const start = currentEnd > now ? currentEnd : now;
       const end = new Date(start);
-      end.setMonth(end.getMonth() + 1);
+      const day = end.getDate();
+      end.setDate(1);
+      if (isAnnual) end.setFullYear(end.getFullYear() + 1);
+      else end.setMonth(end.getMonth() + 1);
+      const lastDay = new Date(end.getFullYear(), end.getMonth() + 1, 0).getDate();
+      end.setDate(Math.min(day, lastDay));
+      end.setHours(23, 59, 59, 999);
+
       const { error } = await client.from("subscriptions").update({
         status: "active",
         starts_at: start.toISOString(),
         ends_at: end.toISOString()
       }).eq("id", id);
       if (error) return showMessage(error.message, true);
-      showMessage("تم تجديد الاشتراك لمدة شهر.");
+      showMessage("تم تجديد الاشتراك لمدة " + durationLabel + ".");
       await loadData();
     }
   };
