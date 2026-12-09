@@ -502,13 +502,6 @@ async function loadDashboard() {
     return;
   }
 
-  if (ids.length !== 1) {
-    $("dashboard").hidden = true;
-    $("description").textContent = "هذا الحساب مرتبط بأكثر من مطعم. حفاظًا على فصل حسابات الإدارة، تم إيقاف اللوحة لهذا الحساب.";
-    message("تعذر فتح لوحة الإدارة: يجب أن يرتبط الحساب بمطعم واحد فقط.");
-    return;
-  }
-
   const {data, error} = await client
     .from("restaurants")
     .select("id,name,slug,google_review_url")
