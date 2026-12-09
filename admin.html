@@ -683,7 +683,22 @@
       if (amountText === null) return;
       const startText = prompt("تاريخ البداية (YYYY-MM-DD):", toDateInput(sub.starts_at));
       if (startText === null) return;
-      const endText = prompt("تاريخ النهاية (YYYY-MM-DD)، اتركه فارغًا بلا نهاية:", toDateInput(sub.ends_at));
+      const planChanged = plan_name.trim() !== sub.plan_name;
+      const suggestedEnd = (() => {
+        const start = new Date(startText + "T12:00:00");
+        if (!Number.isFinite(start.getTime()) || !planChanged) return toDateInput(sub.ends_at);
+        const normalizedPlan = plan_name.trim().toLowerCase();
+        if (normalizedPlan.includes("سنوي") || normalizedPlan.includes("annual") || normalizedPlan.includes("year")) {
+          start.setFullYear(start.getFullYear() + 1);
+          return [start.getFullYear(), String(start.getMonth()+1).padStart(2,"0"), String(start.getDate()).padStart(2,"0")].join("-");
+        }
+        if (normalizedPlan.includes("شهري") || normalizedPlan.includes("monthly") || normalizedPlan.includes("month")) {
+          start.setMonth(start.getMonth() + 1);
+          return [start.getFullYear(), String(start.getMonth()+1).padStart(2,"0"), String(start.getDate()).padStart(2,"0")].join("-");
+        }
+        return toDateInput(sub.ends_at);
+      })();
+      const endText = prompt("تاريخ النهاية (YYYY-MM-DD)، اتركه فارغًا بلا نهاية:", suggestedEnd);
       if (endText === null) return;
       const status = prompt("الحالة: active أو trial أو expired أو cancelled", sub.status);
       if (status === null) return;
