@@ -14,7 +14,8 @@ button:disabled{opacity:.5}.green{background:#176747}.red{background:#a9322a}.li
 .row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #edf0f3;flex-wrap:wrap}
 .row:last-child{border:0}.actions{display:flex;gap:6px}.actions button{width:auto;padding:8px 10px;margin:0;font-size:13px}
 .msg{min-height:25px;color:#a9322a}.ok{color:#176747}[hidden]{display:none!important}
-</style></head>
+</style><script src="./config.js"></script>
+</head>
 <body><main>
 <h1>إدارة حسابات الكاشير</h1>
 <p id="restaurant">جارٍ التحقق من حساب المالك...</p>
@@ -37,9 +38,10 @@ button:disabled{opacity:.5}.green{background:#176747}.red{background:#a9322a}.li
 </main>
 <script>
 (() => {
-const URL="https://vssbdzwvztgvwlxbsjym.supabase.co";
-const KEY="sb_publishable_4FxSwFKY44yRKerqxacjpQ_VwoOXLWD";
-const $=id=>document.getElementById(id), client=window.supabase.createClient(URL,KEY);
+const $=id=>document.getElementById(id);
+const cfg=window.CFG;
+if(!cfg?.url||!cfg?.key){$("msg").textContent="إعدادات الاتصال غير متوفرة.";return;}
+const client=window.supabase.createClient(cfg.url,cfg.key);
 let rid="";
 function msg(t,ok=false){$("msg").textContent=t;$("msg").className="msg"+(ok?" ok":"")}
 async function call(action,extra={}){const {data,error}=await client.functions.invoke("cashier-management",{body:{action,restaurant_id:rid,...extra}});if(error||data?.error)throw new Error(data?.error||error.message);return data}
