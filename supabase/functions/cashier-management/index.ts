@@ -359,7 +359,7 @@ Deno.serve(async (req: Request) => {
       const { data: account, error: accountError } =
         await admin
           .from("cashier_accounts")
-          .select("id,user_id")
+          .select("id,user_id,branch_id")
           .eq("id", accountId)
           .eq("restaurant_id", restaurantId)
           .maybeSingle();
