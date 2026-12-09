@@ -1,0 +1,25 @@
+name: Manually Deploy Restaurant Owner Function to Staging
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_staging:
+        description: Type DEPLOY-STAGING to publish this function to the Raneen staging project only
+        required: true
+        type: string
+
+jobs:
+  deploy:
+    if: ${{ inputs.confirm_staging == 'DEPLOY-STAGING' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout selected branch
+        uses: actions/checkout@v4
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+
+      - name: Deploy owner invitation function to staging
+        run: supabase functions deploy create-restaurant-owner --project-ref kzgwggoiymsuyypgpbcf
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
