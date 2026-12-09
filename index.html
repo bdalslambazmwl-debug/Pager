@@ -41,10 +41,10 @@ header button{width:auto;margin:0;padding:8px 14px}
 <main>
 <section id="login" class="hide">
   <h1>دخول الكاشير</h1>
-  <input id="em" type="email" placeholder="البريد الإلكتروني" autocomplete="username">
+  <input id="em" type="text" placeholder="اسم المستخدم" autocomplete="username" autocapitalize="none" spellcheck="false">
   <input id="pw" type="password" placeholder="كلمة المرور" autocomplete="current-password">
   <button class="p" id="go">دخول</button>
-  <button type="button" id="forgot">نسيت كلمة المرور؟ إرسال رابط استعادة</button>
+  <p style="font-size:13px;color:#5d6a64;margin-top:12px">إذا نسيت كلمة المرور، تواصل مع مالك المطعم لإعادة تعيينها.</p>
   <div class="err" id="err"></div>
 </section>
 <section id="app" class="hide">
@@ -224,18 +224,24 @@ $('mc').onclick=()=>$('m').classList.add('hide');
 $('out').onclick=out;
 $('go').onclick=async()=>{
   $('err').textContent='';
-  try{await tok('password',{email:$('em').value.trim(),password:$('pw').value});start()}catch(e){$('err').textContent=e.message}
-};
-$('forgot').onclick=async()=>{
-  $('err').textContent='';
-  const email=$('em').value.trim();
-  if(!email){$('err').textContent='اكتب البريد الإلكتروني أولاً.';$('em').focus();return}
+  const username=$('em').value.trim().toLowerCase(),password=$('pw').value;
+  if(!username||!password){$('err').textContent='اكتب اسم المستخدم وكلمة المرور.';return}
+  $('go').disabled=true;
   try{
-    const client=window.supabase.createClient(U,K);
-    const {error}=await client.auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/reset-password.html'});
-    if(error)throw error;
-    $('err').textContent='تم إرسال رابط الاستعادة إلى بريدك إذا كان مسجلاً.';
-  }catch(e){$('err').textContent='تعذر إرسال رابط الاستعادة: '+e.message}
+    const response=await fetch(U+'/functions/v1/cashier-auth',{
+      method:'POST',
+      headers:{apikey:K,Authorization:'Bearer '+K,'Content-Type':'application/json'},
+      body:JSON.stringify({username,password})
+    });
+    const result=await response.json();
+    if(!response.ok||!result.session)throw new Error(result.error||'تعذر تسجيل الدخول.');
+    const session=result.session;
+    S={access_token:session.access_token,refresh_token:session.refresh_token,exp:Math.floor(Date.now()/1000)+session.expires_in};
+    localStorage.setItem('sess',JSON.stringify(S));
+    $('pw').value='';
+    await start();
+  }catch(e){$('err').textContent=e.message}
+  finally{$('go').disabled=false}
 };
 S?start():show('login');
 </script>
