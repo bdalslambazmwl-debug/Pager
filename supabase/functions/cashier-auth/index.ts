@@ -115,7 +115,20 @@ Deno.serve(async (req: Request) => {
       }, 401);
     }
 
-    return respond({ session: data.session });
+    const { data: staffLink, error: staffError } = await lookup
+      .from("staff")
+      .select("branch_id")
+      .eq("user_id", data.user.id)
+      .eq("role", "cashier")
+      .maybeSingle();
+
+    if (staffError || !staffLink?.branch_id) {
+      return respond({
+        error: "حسابك غير مرتبط بفرع بعد. اطلب من مالك المطعم تعيين الفرع لك."
+      }, 403);
+    }
+
+    return respond({ session: data.session, branch_id: staffLink.branch_id });
 
   } catch (error) {
     console.error("cashier-auth failed", error);
