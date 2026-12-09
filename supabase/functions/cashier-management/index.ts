@@ -129,7 +129,12 @@ Deno.serve(async (req: Request) => {
 
       if (error) {
         console.error("cashier list failed", error);
-        return respond({ error: "تعذر تحميل حسابات الكاشير." }, 500);
+        return respond({
+          error: "فشل جلب حسابات الكاشير من قاعدة البيانات.",
+          database_error: error.message,
+          database_code: error.code ?? null,
+          database_hint: error.hint ?? null,
+        }, 500);
       }
 
       return respond({ accounts: data ?? [] });
