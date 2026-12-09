@@ -49,8 +49,7 @@ header button{width:auto;margin:0;padding:8px 14px}
 </section>
 <section id="app" class="hide">
   <header><div><strong id="rn"></strong><br><small id="bn"></small></div><button id="out">خروج</button></header>
-  <label for="branchSelect">اختر الفرع</label>
-  <select id="branchSelect" style="font:inherit;border:1px solid var(--line);border-radius:10px;padding:14px;width:100%;margin-top:10px;background:#fff"></select>
+  <div id="branchFixed" style="margin-top:8px;color:#5d6a64"></div>
   <section id="cashierOnlyCreate" class="hide" style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:12px">
     <strong>إنشاء طلب برقم فاتورة POS</strong>
     <input id="newInvoiceNumber" type="text" maxlength="80" autocomplete="off" placeholder="أدخل رقم الفاتورة" style="box-sizing:border-box;width:100%;padding:12px;margin:8px 0;border:1px solid var(--line);border-radius:9px;font:inherit">
@@ -64,7 +63,7 @@ header button{width:auto;margin:0;padding:8px 14px}
 <div id="m" class="hide"><div><span id="mLabel">رقم الفاتورة</span><b id="mn"></b><span id="mq"></span><small id="ml"></small><button id="mc" class="p">إغلاق</button></div></div>
 <script>
 const U=CFG.url,K=CFG.key,$=i=>document.getElementById(i);
-let S=JSON.parse(localStorage.getItem('sess')||'null'),ctx=null,tm=null,orders=[],completedOrders=[],branchList=[],knownOrderStatuses=null,soundEnabled=false,audioCtx=null;
+let S=JSON.parse(localStorage.getItem('sess')||'null'),ctx=null,tm=null,orders=[],completedOrders=[],knownOrderStatuses=null,soundEnabled=false,audioCtx=null;
 const show=v=>{$('login').classList.toggle('hide',v!=='login');$('app').classList.toggle('hide',v!=='app')};
 async function tok(g,d){
   const r=await fetch(U+'/auth/v1/token?grant_type='+g,{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify(d)});
@@ -84,30 +83,22 @@ async function api(p,o={}){
 async function start(){
   try{
     const me=await api('/auth/v1/user');
-    const st=await api('/rest/v1/staff?select=restaurant_id,role,restaurants(name,system_mode)&user_id=eq.'+encodeURIComponent(me.id)+'&role=eq.cashier&limit=1');
+    const st=await api('/rest/v1/staff?select=restaurant_id,branch_id,role,restaurants(name,system_mode)&user_id=eq.'+encodeURIComponent(me.id)+'&role=eq.cashier&limit=1');
     if(!st.length || st[0].role!=='cashier')throw new Error('هذا الحساب غير مخصص لدخول الكاشير');
-    branchList=await api('/rest/v1/branches?select=id,name&restaurant_id=eq.'+st[0].restaurant_id+'&order=created_at.asc');
-    if(!branchList.length)throw new Error('لا يوجد فرع لهذا المطعم');
-    ctx={rid:st[0].restaurant_id,bid:branchList[0].id,mode:st[0].restaurants.system_mode||'online_cashier'};
+    if(!st[0].branch_id)throw new Error('حسابك غير مرتبط بفرع. اطلب من مالك المطعم تعيين فرعك.');
+    const branchRows=await api('/rest/v1/branches?select=id,name&id=eq.'+st[0].branch_id+'&restaurant_id=eq.'+st[0].restaurant_id+'&limit=1');
+    if(!branchRows.length)throw new Error('تعذر العثور على الفرع المرتبط بحسابك');
+    ctx={rid:st[0].restaurant_id,bid:st[0].branch_id,mode:st[0].restaurants.system_mode||'online_cashier'};
     $('cashierOnlyCreate').classList.toggle('hide',ctx.mode!=='cashier_only');
-    const savedBranch=localStorage.getItem('pager-cashier-branch:'+ctx.rid);
-    if(branchList.some(x=>x.id===savedBranch))ctx.bid=savedBranch;
     soundEnabled=localStorage.getItem('pager-cashier-sound:'+ctx.rid)==='1';
     $('rn').textContent=st[0].restaurants.name;
-    $('branchSelect').innerHTML=branchList.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join('');
-    $('branchSelect').value=ctx.bid;
-    $('bn').textContent=(branchList.find(x=>x.id===ctx.bid)||branchList[0]).name;
+    $('bn').textContent=branchRows[0].name;
+    $('branchFixed').textContent='الفرع المخصص لحسابك: '+branchRows[0].name;
     $('soundToggle').textContent=soundEnabled?'التنبيه محفوظ — اضغط لتشغيل الصوت':'تفعيل التنبيه الصوتي';
     show('app');load();clearInterval(tm);tm=setInterval(load,4000);
   }catch(e){$('err').textContent=e.message;show('login')}
 }
-$('branchSelect').onchange=()=>{
-  const selected=branchList.find(x=>x.id===$('branchSelect').value);
-  if(!selected)return;
-  ctx.bid=selected.id;localStorage.setItem('pager-cashier-branch:'+ctx.rid,ctx.bid);$('bn').textContent=selected.name;
-  knownOrderStatuses=null;orders=[];$('list').innerHTML='<p class="empty">جاري تحميل طلبات هذا الفرع...</p>';
-  load();
-};
+
 function enableAudio(){if(!audioCtx)audioCtx=new(window.AudioContext||window.webkitAudioContext)();return audioCtx}
 function playFiveBeeps(){
   if(!audioCtx)return;
