@@ -19,8 +19,10 @@ Deno.serve(async (req: Request) => {
   try {
     const url = Deno.env.get("SUPABASE_URL");
     const publishableRaw = Deno.env.get("SUPABASE_PUBLISHABLE_KEYS");
+    const secretRaw = Deno.env.get("SUPABASE_SECRET_KEYS");
     const publishable = publishableRaw ? JSON.parse(publishableRaw).default ?? "" : "";
-    if (!url || !publishable) return respond({ error: "Server configuration missing" }, 500);
+    const secret = secretRaw ? JSON.parse(secretRaw).default ?? "" : "";
+    if (!url || !publishable || !secret) return respond({ error: "Server configuration missing" }, 500);
 
     const payload = await req.json().catch(() => null);
     const username = typeof payload?.username === "string" ? payload.username.trim().toLowerCase() : "";
@@ -30,8 +32,14 @@ Deno.serve(async (req: Request) => {
     }
 
     // Username-to-email mapping stays on the server and is never returned to the browser.
-    const lookup = createClient(url, publishable, {
+    const adminFetch: typeof fetch = (input, init) => {
+      const headers = new Headers(init?.headers);
+      headers.delete("Authorization");
+      return fetch(input, { ...init, headers });
+    };
+    const lookup = createClient(url, secret, {
       auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch: adminFetch },
     });
     const { data: account, error: lookupError } = await lookup
       .from("cashier_accounts").select("is_active")
