@@ -7,3 +7,9 @@ verify_jwt = true
 verify_jwt = false
 [functions.send-customer-push]
 verify_jwt = true
+
+[functions.cashier-auth]
+verify_jwt = false
+
+[functions.cashier-management]
+verify_jwt = true
