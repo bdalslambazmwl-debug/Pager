@@ -22,6 +22,11 @@ create index if not exists cashier_accounts_restaurant_idx
 
 alter table public.cashier_accounts enable row level security;
 
+-- The legacy staff index allowed only one cashier role per restaurant.
+-- Cashier usernames are now limited by cashier_accounts (maximum two),
+-- so remove that conflicting legacy restriction in this staging migration.
+drop index if exists public.staff_one_cashier_per_restaurant;
+
 create or replace function public.enforce_cashier_account_limit()
 returns trigger
 language plpgsql
