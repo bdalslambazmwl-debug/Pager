@@ -18,10 +18,21 @@ Deno.serve(async (req: Request) => {
 
   try {
     const url = Deno.env.get("SUPABASE_URL");
-    const publishableRaw = Deno.env.get("SUPABASE_PUBLISHABLE_KEYS");
-    const secretRaw = Deno.env.get("SUPABASE_SECRET_KEYS");
-    const publishable = publishableRaw ? JSON.parse(publishableRaw).default ?? "" : "";
-    const secret = secretRaw ? JSON.parse(secretRaw).default ?? "" : "";
+    const readKey = (raw: string | undefined) => {
+      if (!raw) return "";
+      try {
+        const parsed = JSON.parse(raw);
+        return typeof parsed === "string" ? parsed : parsed.default ?? "";
+      } catch {
+        return raw;
+      }
+    };
+    const publishable = readKey(
+      Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") ?? Deno.env.get("SUPABASE_ANON_KEY"),
+    );
+    const secret = readKey(
+      Deno.env.get("SUPABASE_SECRET_KEYS") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"),
+    );
     if (!url || !publishable || !secret) return respond({ error: "Server configuration missing" }, 500);
 
     const payload = await req.json().catch(() => null);
