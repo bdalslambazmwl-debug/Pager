@@ -1,0 +1,30 @@
+name: Manually Deploy Raneen Cashier Functions
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_production:
+        description: Type DEPLOY to publish these functions to the connected Supabase project
+        required: true
+        type: string
+
+jobs:
+  deploy:
+    if: ${{ inputs.confirm_production == 'DEPLOY' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout selected branch
+        uses: actions/checkout@v4
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+
+      - name: Deploy cashier authentication
+        run: supabase functions deploy cashier-auth --project-ref vssbdzwvztgvwlxbsjym
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+
+      - name: Deploy cashier management
+        run: supabase functions deploy cashier-management --project-ref vssbdzwvztgvwlxbsjym
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
