@@ -599,13 +599,20 @@
         return;
       }
 
+      if (result.linked_existing_account) {
+        $("ownerMessage").textContent =
+          "تم ربط حساب المالك الموجود بالمطعم بنجاح. يمكنه الآن اختيار المطعم من لوحة المالك.";
+        $("ownerEmail").value = "";
+        return;
+      }
+
       if (!result.invite_url) {
         $("ownerMessage").textContent = "تم إنشاء الربط لكن لم يصل رابط الدعوة من الخادم.";
         return;
       }
 
       $("ownerMessage").textContent =
-        "تم ربط المالك بنجاح. انسخ رابط الدعوة وأرسله له مباشرة.";
+        "تم إنشاء رابط دعوة المالك. انسخه وأرسله له مباشرة.";
 
       const linkBox = document.createElement("div");
       linkBox.className = "panel";
