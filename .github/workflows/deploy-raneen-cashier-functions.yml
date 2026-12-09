@@ -7,6 +7,11 @@ on:
         description: Type DEPLOY-STAGING to publish these functions to the Raneen staging project only
         required: true
         type: string
+      deploy_auth:
+        description: Deploy cashier-auth only after existing accounts have been assigned a branch
+        required: true
+        default: true
+        type: boolean
 
 jobs:
   deploy:
@@ -20,6 +25,7 @@ jobs:
         uses: supabase/setup-cli@v1
 
       - name: Deploy cashier authentication to staging
+        if: ${{ inputs.deploy_auth }}
         run: supabase functions deploy cashier-auth --project-ref kzgwggoiymsuyypgpbcf
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
