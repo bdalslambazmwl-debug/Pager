@@ -1,0 +1,149 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+const respond = (body: Record<string, unknown>, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+
+function readKeys() {
+  const publishableRaw = Deno.env.get("SUPABASE_PUBLISHABLE_KEYS");
+  const secretRaw = Deno.env.get("SUPABASE_SECRET_KEYS");
+  const publishable = publishableRaw ? JSON.parse(publishableRaw).default ?? "" : "";
+  const secret = secretRaw ? JSON.parse(secretRaw).default ?? "" : "";
+  return { publishable, secret };
+}
+
+function adminFetch(input: RequestInfo | URL, init?: RequestInit) {
+  const headers = new Headers(init?.headers);
+  headers.delete("Authorization");
+  return fetch(input, { ...init, headers });
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return respond({ error: "Method not allowed" }, 405);
+
+  const authorization = req.headers.get("Authorization");
+  const url = Deno.env.get("SUPABASE_URL");
+  if (!authorization || !url) return respond({ error: "Authentication required" }, 401);
+
+  try {
+    const { publishable, secret } = readKeys();
+    if (!publishable || !secret) return respond({ error: "Server configuration missing" }, 500);
+
+    const userClient = createClient(url, publishable, {
+      global: { headers: { Authorization: authorization } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: userData, error: userError } = await userClient.auth.getUser();
+    if (userError || !userData.user) return respond({ error: "Authentication required" }, 401);
+
+    const fetchWithoutBearer: typeof fetch = (input, init) => adminFetch(input, init);
+    const admin = createClient(url, secret, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch: fetchWithoutBearer },
+    });
+
+    const payload = await req.json().catch(() => null);
+    const restaurantId = typeof payload?.restaurant_id === "string" ? payload.restaurant_id : "";
+    const action = payload?.action;
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(restaurantId)) {
+      return respond({ error: "مطعم غير صالح." }, 400);
+    }
+
+    const { data: staff, error: staffError } = await admin
+      .from("staff").select("role").eq("user_id", userData.user.id)
+      .eq("restaurant_id", restaurantId).maybeSingle();
+    if (staffError || !staff || !["owner", "manager"].includes(staff.role)) {
+      return respond({ error: "ليس لديك صلاحية إدارة كاشيري هذا المطعم." }, 403);
+    }
+
+    if (action === "list") {
+      const { data, error } = await admin.from("cashier_accounts")
+        .select("id,username,is_active,created_at")
+        .eq("restaurant_id", restaurantId).order("created_at", { ascending: true });
+      if (error) return respond({ error: "تعذر تحميل حسابات الكاشير." }, 500);
+      return respond({ accounts: data ?? [] });
+    }
+
+    if (action === "create") {
+      const username = typeof payload?.username === "string" ? payload.username.trim().toLowerCase() : "";
+      const password = typeof payload?.password === "string" ? payload.password : "";
+      if (!/^[a-z0-9._-]{3,24}$/.test(username)) {
+        return respond({ error: "اسم المستخدم يجب أن يكون 3–24 حرفًا إنجليزيًا صغيرًا أو رقمًا أو (._-)." }, 400);
+      }
+      if (password.length < 8 || password.length > 72) {
+        return respond({ error: "كلمة المرور يجب أن تكون من 8 إلى 72 حرفًا." }, 400);
+      }
+
+      const syntheticEmail = username + "@cashier.raneen.invalid";
+      const { data: created, error: createError } = await admin.auth.admin.createUser({
+        email: syntheticEmail,
+        password,
+        email_confirm: true,
+        user_metadata: { account_type: "cashier", restaurant_id: restaurantId },
+      });
+      if (createError || !created.user) {
+        const duplicate = /already|registered|exists/i.test(createError?.message ?? "");
+        return respond({ error: duplicate ? "اسم المستخدم مستخدم مسبقًا." : "تعذر إنشاء حساب الكاشير." }, duplicate ? 409 : 400);
+      }
+
+      const userId = created.user.id;
+      const { error: accountError } = await admin.from("cashier_accounts").insert({
+        username, restaurant_id: restaurantId, user_id: userId, is_active: true,
+      });
+      if (accountError) {
+        await admin.auth.admin.deleteUser(userId);
+        const duplicate = accountError.code === "23505";
+        const limit = /at most two|two cashier/i.test(accountError.message);
+        return respond({ error: duplicate ? "اسم المستخدم مستخدم مسبقًا." : limit ? "لا يمكن إضافة أكثر من كاشيرين لهذا المطعم." : "تعذر حفظ حساب الكاشير." }, duplicate || limit ? 409 : 500);
+      }
+
+      const { error: linkError } = await admin.from("staff").insert({
+        user_id: userId, restaurant_id: restaurantId, role: "cashier",
+      });
+      if (linkError) {
+        await admin.from("cashier_accounts").delete().eq("user_id", userId);
+        await admin.auth.admin.deleteUser(userId);
+        return respond({ error: "تعذر ربط حساب الكاشير بالمطعم." }, 500);
+      }
+      return respond({ success: true, username });
+    }
+
+    if (action === "set_active") {
+      const accountId = typeof payload?.account_id === "string" ? payload.account_id : "";
+      const active = payload?.active === true;
+      const { data: account, error: accountError } = await admin.from("cashier_accounts")
+        .select("id,user_id").eq("id", accountId).eq("restaurant_id", restaurantId).maybeSingle();
+      if (accountError || !account) return respond({ error: "حساب الكاشير غير موجود." }, 404);
+
+      if (active) {
+        const { error: linkError } = await admin.from("staff").upsert({
+          user_id: account.user_id, restaurant_id: restaurantId, role: "cashier",
+        }, { onConflict: "user_id,restaurant_id" });
+        if (linkError) return respond({ error: "تعذر تفعيل صلاحية الكاشير." }, 500);
+      } else {
+        const { error: unlinkError } = await admin.from("staff").delete()
+          .eq("user_id", account.user_id).eq("restaurant_id", restaurantId).eq("role", "cashier");
+        if (unlinkError) return respond({ error: "تعذر إيقاف صلاحية الكاشير." }, 500);
+      }
+
+      const { error: updateError } = await admin.from("cashier_accounts")
+        .update({ is_active: active }).eq("id", account.id);
+      if (updateError) return respond({ error: "تعذر تحديث حالة الحساب." }, 500);
+      return respond({ success: true, is_active: active });
+    }
+
+    return respond({ error: "طلب غير معروف." }, 400);
+  } catch (error) {
+    console.error("cashier-management failed", error);
+    return respond({ error: "حدث خطأ غير متوقع." }, 500);
+  }
+});
