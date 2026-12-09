@@ -1,0 +1,777 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>إدارة منصة رنين | Raneen</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./config.js"></script>
+  <style>
+    body{font-family:Arial,sans-serif;background:#f4f6f8;margin:0;color:#222}
+    header{background:#17212b;color:white;padding:20px}
+    main{max-width:900px;margin:20px auto;padding:15px}
+    section,.panel{background:white;padding:18px;margin:14px 0;border-radius:12px}
+    input,select,button{box-sizing:border-box;width:100%;padding:12px;margin:7px 0;border:1px solid #ddd;border-radius:8px;font-size:16px}
+    button{background:#17212b;color:white;border:0;cursor:pointer}
+    .secondary{background:#687684}
+    .hidden{display:none}
+    .item{padding:12px;border-bottom:1px solid #eee;overflow-wrap:anywhere}
+    .stats{display:flex;gap:10px;flex-wrap:wrap}
+    .stat{background:#eef2f5;padding:15px;border-radius:8px;flex:1;min-width:100px}
+    #message{padding:10px;color:#9b2525}
+    .help{color:#687684;font-size:14px}
+    .quick-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}
+    .quick-nav a{display:block;text-align:center;text-decoration:none;background:#eef2f5;color:#17212b;padding:12px 8px;border-radius:8px;font-weight:bold}
+    section[id]{scroll-margin-top:14px}
+    @media(min-width:600px){.quick-nav{grid-template-columns:repeat(4,minmax(0,1fr))}}
+  </style>
+</head>
+<body>
+<header>
+  <h2>رنين | Raneen — إدارة المنصة</h2>
+  <p>إدارة المطاعم والفروع والاشتراكات</p>
+</header>
+
+<main>
+  <section id="login">
+    <h3>دخول مدير المنصة</h3>
+    <input id="email" type="email" placeholder="البريد الإلكتروني">
+    <input id="password" type="password" placeholder="كلمة المرور">
+    <button id="loginBtn">تسجيل الدخول</button>
+    <div id="loginMessage"></div>
+  </section>
+
+  <div id="dashboard" class="hidden">
+    <section>
+      <button id="logoutBtn" class="secondary">تسجيل الخروج</button>
+      <h3>لوحة التحكم</h3>
+      <div class="stats">
+        <div class="stat">المطاعم <h2 id="restaurantCount">—</h2></div>
+        <div class="stat">الفروع <h2 id="branchCount">—</h2></div>
+        <div class="stat">الاشتراكات <h2 id="subscriptionCount">—</h2></div>
+      </div>
+      <button id="refreshBtn">تحديث البيانات</button>
+      <div id="message"></div>
+      <nav class="quick-nav" aria-label="التنقل السريع">
+        <a href="#restaurantsSection">المطاعم</a>
+        <a href="#branchesSection">الفروع</a>
+        <a href="#subscriptionsSection">الاشتراكات</a>
+        <a href="#paymentsSection">المدفوعات</a>
+      </nav>
+    </section>
+
+    <section>
+      <h3>إضافة مطعم</h3>
+      <input id="restaurantName" placeholder="اسم المطعم">
+      <input id="restaurantSlug" placeholder="رابط المطعم المختصر بالإنجليزية">
+      <label for="restaurantMode">نوع نظام المطعم</label>
+      <select id="restaurantMode">
+        <option value="online_cashier">طلبات إلكترونية + كاشير</option>
+        <option value="cashier_only">كاشير فقط</option>
+      </select>
+      <button id="addRestaurantBtn">إضافة المطعم</button>
+    </section>
+
+    <section id="branchesSection">
+      <h3>إضافة فرع</h3>
+      <select id="branchRestaurant"></select>
+      <input id="branchName" placeholder="اسم الفرع">
+      <button id="addBranchBtn">إضافة الفرع</button>
+    </section>
+
+    <section>
+      <h3>إنشاء حساب مالك مطعم</h3>
+      <p class="help">ينشئ رابط دعوة آمنًا للمالك دون إرسال بريد إلكتروني. انسخ الرابط وأرسله له بنفسك.</p>
+      <select id="ownerRestaurant"></select>
+      <input id="ownerEmail" type="email" placeholder="البريد الإلكتروني للمالك">
+      <button id="addOwnerBtn">إنشاء رابط دعوة المالك</button>
+      <div id="ownerMessage"></div>
+      <div id="ownerInviteLink"></div>
+    </section>
+
+    <section id="subscriptionsSection">
+      <h3>إضافة اشتراك</h3>
+      <select id="subscriptionRestaurant"></select>
+      <select id="subscriptionBranch"><option value="">اختر الفرع</option></select>
+      <input id="planName" value="شهري" placeholder="نوع الاشتراك">
+      <input id="amount" type="number" min="0" step="0.01" placeholder="المبلغ">
+      <label for="subscriptionStart">تاريخ بداية الاشتراك</label>
+      <input id="subscriptionStart" type="date">
+      <label for="subscriptionEnd">تاريخ نهاية الاشتراك (اختياري)</label>
+      <input id="subscriptionEnd" type="date">
+      <p class="help">إذا تركت تاريخ النهاية فارغًا، يبقى الاشتراك بلا تاريخ انتهاء محدد.</p>
+      <select id="subscriptionStatus">
+        <option value="active">نشط</option>
+        <option value="trial">تجريبي</option>
+        <option value="expired">منتهي</option>
+        <option value="cancelled">ملغي</option>
+      </select>
+      <button id="addSubscriptionBtn">إضافة الاشتراك</button>
+    </section>
+
+    <section>
+      <h3>سجل الاشتراكات</h3>
+      <div id="subscriptionsList"></div>
+    </section>
+
+    <section id="paymentsSection">
+      <h3>تسجيل دفعة اشتراك</h3>
+      <p class="help">يسجل هذا القسم الدفعات الفعلية فقط، ولا يغيّر مبلغ الاشتراك أو حالته.</p>
+      <select id="paymentRestaurant"></select>
+      <select id="paymentSubscription"><option value="">بدون ربط باشتراك محدد</option></select>
+      <input id="paymentAmount" type="number" min="0.01" step="0.01" placeholder="المبلغ المدفوع بالريال">
+      <label for="paymentDate">تاريخ الدفع</label>
+      <input id="paymentDate" type="date">
+      <select id="paymentMethod">
+        <option value="">طريقة الدفع (اختياري)</option>
+        <option value="تحويل بنكي">تحويل بنكي</option>
+        <option value="نقدًا">نقدًا</option>
+        <option value="بطاقة">بطاقة</option>
+        <option value="أخرى">أخرى</option>
+      </select>
+      <input id="paymentReference" placeholder="رقم العملية أو المرجع (اختياري)">
+      <select id="paymentStatus">
+        <option value="paid">مدفوعة</option>
+        <option value="pending">معلّقة</option>
+      </select>
+      <textarea id="paymentNotes" rows="2" placeholder="ملاحظات (اختياري)" style="box-sizing:border-box;width:100%;padding:12px;margin:7px 0;border:1px solid #ddd;border-radius:8px;font-size:16px"></textarea>
+      <button id="addPaymentBtn">حفظ الدفعة</button>\n      <button id="previewPaymentBtn" type="button" class="secondary">معاينة شكل الإيصال (تجريبي)</button>
+    </section>
+
+    <section>
+      <h3>سجل المدفوعات</h3>
+      <div id="paymentsList"></div>
+    </section>
+
+    <section id="restaurantsSection">
+      <h3>المطاعم المسجلة</h3>
+      <div id="restaurantsList"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+
+  const showMessage = (message, error = false) => {
+    $("message").textContent = message;
+    $("message").style.color = error ? "#b42318" : "#167044";
+  };
+
+  if (!window.CFG || !window.CFG.url || !window.CFG.key) {
+    $("loginMessage").textContent = "تعذر تحميل config.js أو إعدادات الاتصال.";
+    return;
+  }
+
+  const client = window.supabase.createClient(
+    window.CFG.url,
+    window.CFG.key
+  );
+
+  let restaurants = [];
+
+  $("subscriptionStart").value = new Date().toLocaleDateString("en-CA");
+  $("paymentDate").value = new Date().toLocaleDateString("en-CA");
+
+  async function verifyAdmin() {
+    const { data: { session } } = await client.auth.getSession();
+
+    if (!session) {
+      $("login").classList.remove("hidden");
+      $("dashboard").classList.add("hidden");
+      return;
+    }
+
+    const { data, error } = await client.rpc("is_platform_admin");
+
+    if (error || data !== true) {
+      await client.auth.signOut();
+      $("loginMessage").textContent =
+        "هذا الحساب ليس لديه صلاحية مدير المنصة.";
+      return;
+    }
+
+    $("login").classList.add("hidden");
+    $("dashboard").classList.remove("hidden");
+    await loadData();
+  }
+
+  const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, ch =>
+    ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch])
+  );
+
+  function printPaymentReceipt(payment, restaurant, subscription, isPreview = false) {
+    const receiptNo = isPreview ? "معاينة تجريبية — لا يوجد رقم فعلي" : "PG-" + payment.id.replace(/-/g, "").slice(0, 10).toUpperCase();
+    const statusNames = {paid:"مدفوعة", pending:"معلّقة", refunded:"مستردة", cancelled:"ملغاة"};
+    const title = isPreview ? "معاينة شكل إيصال (غير حقيقي)" : payment.status === "paid" ? "إيصال استلام دفعة اشتراك" : "بيان دفعة اشتراك";
+    const popup = window.open("", "_blank");
+    if (!popup) {
+      showMessage("اسمح بفتح النوافذ المنبثقة لعرض الإيصال.", true);
+      return;
+    }
+    popup.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>body{font-family:Arial,sans-serif;color:#222;margin:32px;line-height:1.8}.sheet{max-width:700px;margin:auto;border:1px solid #ddd;border-radius:12px;padding:28px}h1{font-size:24px;color:#17212b}.muted{color:#666}.amount{font-size:26px;font-weight:bold;margin:20px 0}table{width:100%;border-collapse:collapse}td{padding:10px;border-bottom:1px solid #eee}td:first-child{color:#666;width:38%}.print{margin-top:24px;padding:12px 22px;background:#17212b;color:white;border:0;border-radius:8px;font-size:16px}@media print{.print{display:none}.sheet{border:0}}</style></head><body><div class="sheet"><h1>رنين | Raneen</h1><h2>${title}</h2>${isPreview ? '<p style="padding:12px;background:#fff4d6;border:1px solid #e5c46b;border-radius:8px">هذه معاينة شكلية فقط، وليست دفعة حقيقية أو إثبات سداد.</p>' : ''}<p class="muted">رقم الإيصال: ${receiptNo}</p><div class="amount">${Number(payment.amount).toFixed(2)} ر.س</div><table><tr><td>المطعم</td><td>${escapeHtml(restaurant?.name || "—")}</td></tr><tr><td>الاشتراك</td><td>${escapeHtml(subscription?.plan_name || "غير مرتبط")}</td></tr><tr><td>تاريخ الدفع</td><td>${escapeHtml(payment.payment_date || "—")}</td></tr><tr><td>الحالة</td><td>${escapeHtml(statusNames[payment.status] || payment.status)}</td></tr><tr><td>طريقة الدفع</td><td>${escapeHtml(payment.payment_method || "—")}</td></tr><tr><td>رقم المرجع</td><td>${escapeHtml(payment.reference_number || "—")}</td></tr><tr><td>ملاحظات</td><td>${escapeHtml(payment.notes || "—")}</td></tr></table><p class="muted">هذا المستند سجل دفعة من منصة رنين | Raneen، وليس فاتورة ضريبية.</p><button class="print" onclick="window.print()">طباعة / حفظ PDF</button></div></body></html>`);
+    popup.document.close();
+  }
+
+  async function loadData() {
+    showMessage("جاري تحميل البيانات...");
+
+    const [r, b, s, p] = await Promise.all([
+      client.from("restaurants").select("id,name,slug,system_mode,created_at").order("created_at", {ascending:false}),
+      client.from("branches").select("id,restaurant_id,name"),
+      client.from("subscriptions").select("id,restaurant_id,branch_id,plan_name,amount,status,starts_at,ends_at,created_at").order("created_at", {ascending:false}),
+      client.from("subscription_payments").select("id,restaurant_id,subscription_id,amount,payment_date,payment_method,reference_number,notes,status,created_at").order("payment_date", {ascending:false})
+    ]);
+
+    if (r.error || b.error || s.error || p.error) {
+      showMessage("تعذر تحميل البيانات: " +
+        (r.error?.message || b.error?.message || s.error?.message || p.error?.message), true);
+      return;
+    }
+
+    restaurants = r.data || [];
+    $("restaurantCount").textContent = restaurants.length;
+    $("branchCount").textContent = (b.data || []).length;
+    $("subscriptionCount").textContent = (s.data || []).length;
+
+    ["branchRestaurant", "subscriptionRestaurant", "ownerRestaurant", "paymentRestaurant"].forEach(id => {
+      const select = $(id);
+      select.replaceChildren();
+
+      restaurants.forEach(item => {
+        const option = document.createElement("option");
+        option.value = item.id;
+        option.textContent = item.name;
+        select.appendChild(option);
+      });
+    });
+
+    const subscriptionBranch = $("subscriptionBranch");
+    const selectedSubBranch = subscriptionBranch.value;
+    const subRestaurantId = $("subscriptionRestaurant").value;
+    subscriptionBranch.replaceChildren();
+    const branchPlaceholder = document.createElement("option");
+    branchPlaceholder.value = "";
+    branchPlaceholder.textContent = "اختر الفرع المراد الاشتراك له";
+    subscriptionBranch.appendChild(branchPlaceholder);
+    (b.data || []).filter(branch => branch.restaurant_id === subRestaurantId).forEach(branch => {
+      const option = document.createElement("option");
+      option.value = branch.id;
+      option.textContent = branch.name;
+      subscriptionBranch.appendChild(option);
+    });
+    if (selectedSubBranch && [...subscriptionBranch.options].some(option => option.value === selectedSubBranch)) subscriptionBranch.value = selectedSubBranch;
+
+    const paymentSubscription = $("paymentSubscription");
+    const selectedPaymentSubscription = paymentSubscription.value;
+    paymentSubscription.replaceChildren();
+    const noSubscription = document.createElement("option");
+    noSubscription.value = "";
+    noSubscription.textContent = "بدون ربط باشتراك محدد";
+    paymentSubscription.appendChild(noSubscription);
+    (s.data || []).forEach(sub => {
+      const restaurant = restaurants.find(item => item.id === sub.restaurant_id);
+      const option = document.createElement("option");
+      option.value = sub.id;
+      const branch = (b.data || []).find(item => item.id === sub.branch_id);
+      option.textContent = (restaurant?.name || "مطعم") + (branch ? " — " + branch.name : " — اشتراك قديم") + " — " + sub.plan_name;
+      paymentSubscription.appendChild(option);
+    });
+    if (selectedPaymentSubscription) paymentSubscription.value = selectedPaymentSubscription;
+
+    const paymentsList = $("paymentsList");
+    paymentsList.replaceChildren();
+    const paymentStatusNames = {paid:"مدفوعة", pending:"معلّقة", refunded:"مستردة", cancelled:"ملغاة"};
+    (p.data || []).forEach(payment => {
+      const restaurant = restaurants.find(item => item.id === payment.restaurant_id);
+      const sub = (s.data || []).find(item => item.id === payment.subscription_id);
+      const paymentBranch = sub ? (b.data || []).find(item => item.id === sub.branch_id) : null;
+      const item = document.createElement("div");
+      item.className = "item";
+      const title = document.createElement("strong");
+      title.textContent = (restaurant?.name || "مطعم غير معروف") +
+        (paymentBranch ? " — " + paymentBranch.name : sub ? " — اشتراك قديم" : "") +
+        (sub ? " — " + sub.plan_name : "");
+      item.appendChild(title);
+      const details = document.createElement("div");
+      details.className = "help";
+      details.textContent = Number(payment.amount).toFixed(2) + " ر.س | " +
+        (paymentStatusNames[payment.status] || payment.status) + " | " +
+        (payment.payment_date || "بدون تاريخ") +
+        (payment.payment_method ? " | " + payment.payment_method : "") +
+        (payment.reference_number ? " | المرجع: " + payment.reference_number : "");
+      item.appendChild(details);
+      if (payment.notes) {
+        const notes = document.createElement("div");
+        notes.className = "help";
+        notes.textContent = payment.notes;
+        item.appendChild(notes);
+      }
+      paymentsList.appendChild(item);
+    });
+    if (!(p.data || []).length) {
+      const emptyPayments = document.createElement("p");
+      emptyPayments.className = "help";
+      emptyPayments.textContent = "لا توجد مدفوعات مسجلة حتى الآن.";
+      paymentsList.appendChild(emptyPayments);
+    }
+
+    const subscriptionsList = $("subscriptionsList");
+    subscriptionsList.replaceChildren();
+    const statusNames = {active:"نشط", trial:"تجريبي", expired:"منتهي", cancelled:"ملغي"};
+    (s.data || []).forEach(sub => {
+      const restaurant = restaurants.find(item => item.id === sub.restaurant_id);
+      const div = document.createElement("div");
+      div.className = "item";
+      const title = document.createElement("strong");
+      const branch = (b.data || []).find(item => item.id === sub.branch_id);
+      title.textContent = (restaurant?.name || "مطعم غير معروف") + (branch ? " — " + branch.name : " — سجل اشتراك قديم") + " — " + sub.plan_name;
+      div.appendChild(title);
+      const details = document.createElement("div");
+      details.className = "help";
+      const fmt = value => value ? new Date(value).toLocaleDateString("ar-SA") : "غير محدد";
+      const remaining = sub.ends_at ? new Date(sub.ends_at).getTime() - Date.now() : null;
+      const daysLeft = remaining === null ? null : Math.ceil(remaining / 86400000);
+      details.textContent = "المبلغ: " + Number(sub.amount).toFixed(2) +
+        " ر.س | الحالة: " + (statusNames[sub.status] || sub.status) +
+        " | البداية: " + fmt(sub.starts_at) + " | النهاية: " + fmt(sub.ends_at);
+      div.appendChild(details);
+      if (daysLeft !== null && daysLeft <= 7) {
+        const notice = document.createElement("div");
+        notice.className = "help";
+        notice.style.color = daysLeft < 0 ? "#b42318" : "#9a6700";
+        notice.textContent = daysLeft < 0 ? "تنبيه: انتهى الاشتراك." :
+          daysLeft === 0 ? "تنبيه: ينتهي الاشتراك اليوم." :
+          "تنبيه: يتبقى " + daysLeft + " يوم على انتهاء الاشتراك.";
+        div.appendChild(notice);
+      }
+      const actions = document.createElement("div");
+      actions.style.display = "flex";
+      actions.style.gap = "8px";
+      const editButton = document.createElement("button");
+      editButton.type = "button";
+      editButton.className = "secondary";
+      editButton.textContent = "تعديل";
+      editButton.dataset.subscriptionAction = "edit";
+      editButton.dataset.id = sub.id;
+      const renewButton = document.createElement("button");
+      renewButton.type = "button";
+      renewButton.textContent = "تجديد شهر";
+      renewButton.dataset.subscriptionAction = "renew";
+      renewButton.dataset.id = sub.id;
+      actions.append(editButton, renewButton);
+      div.appendChild(actions);
+      subscriptionsList.appendChild(div);
+    });
+    if (!(s.data || []).length) {
+      const empty = document.createElement("p");
+      empty.className = "help";
+      empty.textContent = "لا توجد اشتراكات مسجلة.";
+      subscriptionsList.appendChild(empty);
+    }
+
+    const list = $("restaurantsList");
+    list.replaceChildren();
+
+    restaurants.forEach(item => {
+      const div = document.createElement("div");
+      div.className = "item";
+
+      const title = document.createElement("strong");
+      title.textContent = item.name + " — " + item.slug;
+      div.appendChild(title);
+
+      const restaurantBranches = (b.data || []).filter(
+        branch => branch.restaurant_id === item.id
+      );
+      const modeLine = document.createElement("div");
+      modeLine.className = "help";
+      modeLine.style.marginTop = "8px";
+      modeLine.textContent = "النظام الحالي: " +
+        (item.system_mode === "cashier_only" ? "كاشير فقط" : "طلبات إلكترونية + كاشير");
+      div.appendChild(modeLine);
+
+      const modeSelect = document.createElement("select");
+      modeSelect.dataset.modeFor = item.id;
+      modeSelect.innerHTML =
+        '<option value="online_cashier">طلبات إلكترونية + كاشير</option>' +
+        '<option value="cashier_only">كاشير فقط</option>';
+      modeSelect.value = item.system_mode || "online_cashier";
+      div.appendChild(modeSelect);
+
+      const saveMode = document.createElement("button");
+      saveMode.type = "button";
+      saveMode.className = "secondary";
+      saveMode.dataset.saveMode = item.id;
+      saveMode.textContent = "حفظ نوع النظام";
+      div.appendChild(saveMode);
+
+      const branchLine = document.createElement("div");
+      branchLine.className = "help";
+      branchLine.style.marginTop = "8px";
+      branchLine.textContent = restaurantBranches.length
+        ? "الفروع: " + restaurantBranches.map(branch => branch.name).join("، ")
+        : "لا توجد فروع مسجلة.";
+      div.appendChild(branchLine);
+
+      list.appendChild(div);
+    });
+
+    showMessage("تم تحميل البيانات بنجاح.");
+  }
+
+  $("loginBtn").onclick = async () => {
+    $("loginMessage").textContent = "جاري تسجيل الدخول...";
+
+    const { error } = await client.auth.signInWithPassword({
+      email: $("email").value.trim(),
+      password: $("password").value
+    });
+
+    if (error) {
+      $("loginMessage").textContent = error.message;
+      return;
+    }
+
+    await verifyAdmin();
+  };
+
+  $("logoutBtn").onclick = async () => {
+    await client.auth.signOut();
+    location.reload();
+  };
+
+  $("refreshBtn").onclick = loadData;
+
+  $("addRestaurantBtn").onclick = async () => {
+    const name = $("restaurantName").value.trim();
+    const slug = $("restaurantSlug").value.trim().toLowerCase();
+
+    if (!name || !/^[a-z0-9-]+$/.test(slug)) {
+      showMessage("أدخل اسم المطعم ورابطًا مختصرًا بالإنجليزية.", true);
+      return;
+    }
+
+    const system_mode = $("restaurantMode").value || "online_cashier";
+    const { error } = await client.from("restaurants").insert({name, slug, system_mode});
+    if (error) return showMessage(error.message, true);
+
+    $("restaurantName").value = "";
+    $("restaurantSlug").value = "";
+    await loadData();
+  };
+
+  $("restaurantsList").onclick = async event => {
+    const button = event.target.closest("[data-save-mode]");
+    if (!button) return;
+    const restaurantId = button.dataset.saveMode;
+    const select = $("restaurantsList").querySelector('[data-mode-for="' + restaurantId + '"]');
+    if (!select) return;
+    button.disabled = true;
+    const { error } = await client.from("restaurants")
+      .update({system_mode: select.value})
+      .eq("id", restaurantId);
+    button.disabled = false;
+    if (error) return showMessage("تعذر حفظ نوع النظام: " + error.message, true);
+    showMessage("تم تحديث نوع نظام المطعم.");
+    await loadData();
+  };
+
+  $("addBranchBtn").onclick = async () => {
+    const restaurant_id = $("branchRestaurant").value;
+    const name = $("branchName").value.trim();
+
+    if (!restaurant_id || !name)
+      return showMessage("اختر مطعمًا واكتب اسم الفرع.", true);
+
+    const { error } = await client.from("branches").insert({
+      restaurant_id, name
+    });
+
+    if (error) return showMessage(error.message, true);
+    $("branchName").value = "";
+    await loadData();
+  };
+
+  $("addOwnerBtn").onclick = async () => {
+    const restaurant_id = $("ownerRestaurant").value;
+    const email = $("ownerEmail").value.trim();
+
+    $("ownerMessage").textContent = "";
+    $("ownerInviteLink").replaceChildren();
+
+    if (!restaurant_id || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      $("ownerMessage").textContent = "اختر مطعمًا وأدخل بريدًا إلكترونيًا صحيحًا.";
+      return;
+    }
+
+    const { data: { session }, error: sessionError } =
+      await client.auth.getSession();
+
+    if (sessionError || !session) {
+      $("ownerMessage").textContent = "انتهت جلسة الدخول. سجّل الدخول مجددًا.";
+      return;
+    }
+
+    const button = $("addOwnerBtn");
+    button.disabled = true;
+    button.textContent = "جاري إنشاء الرابط...";
+
+    try {
+      const response = await fetch(
+        `${window.CFG.url}/functions/v1/create-restaurant-owner`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "apikey": window.CFG.key,
+            "Authorization": `Bearer ${session.access_token}`
+          },
+          body: JSON.stringify({ restaurant_id, email })
+        }
+      );
+
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        const detail = [
+          result.error || result.message || "تعذر إنشاء المالك",
+          result.details ? "التفاصيل: " + result.details : "",
+          result.code ? "رمز الخطأ: " + result.code : "",
+          result.restaurant_id ? "معرّف المطعم: " + result.restaurant_id : "",
+          "HTTP " + response.status
+        ].filter(Boolean).join(" — ");
+        $("ownerMessage").textContent = detail;
+        return;
+      }
+
+      if (!result.invite_url) {
+        $("ownerMessage").textContent = "تم إنشاء الربط لكن لم يصل رابط الدعوة من الخادم.";
+        return;
+      }
+
+      $("ownerMessage").textContent =
+        "تم ربط المالك بنجاح. انسخ رابط الدعوة وأرسله له مباشرة.";
+
+      const linkBox = document.createElement("div");
+      linkBox.className = "panel";
+      linkBox.style.marginTop = "10px";
+
+      const linkInput = document.createElement("input");
+      linkInput.type = "url";
+      linkInput.readOnly = true;
+      linkInput.value = result.invite_url;
+      linkInput.setAttribute("aria-label", "رابط دعوة المالك");
+
+      const copyButton = document.createElement("button");
+      copyButton.type = "button";
+      copyButton.className = "secondary";
+      copyButton.textContent = "نسخ رابط الدعوة";
+      copyButton.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(result.invite_url);
+          $("ownerMessage").textContent = "تم نسخ الرابط. أرسله للمالك مباشرة.";
+        } catch {
+          linkInput.focus();
+          linkInput.select();
+          $("ownerMessage").textContent = "حدد الرابط وانسخه يدويًا.";
+        }
+      };
+
+      const openLink = document.createElement("a");
+      openLink.href = result.invite_url;
+      openLink.target = "_blank";
+      openLink.rel = "noopener noreferrer";
+      openLink.textContent = "فتح رابط الدعوة";
+      openLink.style.display = "block";
+      openLink.style.marginTop = "8px";
+
+      linkBox.append(linkInput, copyButton, openLink);
+      $("ownerInviteLink").appendChild(linkBox);
+      $("ownerEmail").value = "";
+    } catch (error) {
+      $("ownerMessage").textContent =
+        "تعذر الاتصال بالدالة: " + error.message;
+    } finally {
+      button.disabled = false;
+      button.textContent = "إنشاء رابط دعوة المالك";
+    }
+  };
+
+  $("subscriptionsList").onclick = async event => {
+    const button = event.target.closest("button[data-subscription-action]");
+    if (!button) return;
+    const action = button.dataset.subscriptionAction;
+    const id = button.dataset.id;
+    const { data: sub, error: readError } = await client.from("subscriptions")
+      .select("id,plan_name,amount,status,starts_at,ends_at")
+      .eq("id", id).single();
+    if (readError || !sub) return showMessage(readError?.message || "تعذر العثور على الاشتراك.", true);
+
+    const toDateInput = value => {
+      if (!value) return "";
+      const d = new Date(value);
+      return [d.getFullYear(), String(d.getMonth()+1).padStart(2,"0"), String(d.getDate()).padStart(2,"0")].join("-");
+    };
+    const fromDateInput = value => new Date(value + "T00:00:00").toISOString();
+
+    if (action === "edit") {
+      const plan_name = prompt("نوع الاشتراك:", sub.plan_name);
+      if (plan_name === null) return;
+      const amountText = prompt("المبلغ بالريال:", String(sub.amount));
+      if (amountText === null) return;
+      const startText = prompt("تاريخ البداية (YYYY-MM-DD):", toDateInput(sub.starts_at));
+      if (startText === null) return;
+      const endText = prompt("تاريخ النهاية (YYYY-MM-DD)، اتركه فارغًا بلا نهاية:", toDateInput(sub.ends_at));
+      if (endText === null) return;
+      const status = prompt("الحالة: active أو trial أو expired أو cancelled", sub.status);
+      if (status === null) return;
+      const amount = Number(amountText);
+      if (!plan_name.trim() || !Number.isFinite(amount) || amount < 0 ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(startText) ||
+          (endText && !/^\d{4}-\d{2}-\d{2}$/.test(endText)) ||
+          (endText && endText < startText) ||
+          !["active","trial","expired","cancelled"].includes(status)) {
+        return showMessage("تحقق من نوع الاشتراك والمبلغ والتواريخ والحالة.", true);
+      }
+      const update = {
+        plan_name: plan_name.trim(), amount, status,
+        starts_at: fromDateInput(startText),
+        ends_at: endText ? new Date(endText + "T23:59:59").toISOString() : null
+      };
+      button.disabled = true;
+      const { error } = await client.from("subscriptions").update(update).eq("id", id);
+      button.disabled = false;
+      if (error) return showMessage(error.message, true);
+      showMessage("تم تحديث الاشتراك بنجاح.");
+      await loadData();
+      return;
+    }
+
+    if (action === "renew") {
+      if (!confirm("تأكيد تجديد اشتراك " + sub.plan_name + " لمدة شهر؟")) return;
+      const currentEnd = sub.ends_at ? new Date(sub.ends_at) : new Date();
+      const start = currentEnd > new Date() ? currentEnd : new Date();
+      const end = new Date(start);
+      end.setMonth(end.getMonth() + 1);
+      const { error } = await client.from("subscriptions").update({
+        status: "active",
+        starts_at: start.toISOString(),
+        ends_at: end.toISOString()
+      }).eq("id", id);
+      if (error) return showMessage(error.message, true);
+      showMessage("تم تجديد الاشتراك لمدة شهر.");
+      await loadData();
+    }
+  };
+
+  $("addPaymentBtn").onclick = async () => {
+    const restaurant_id = $("paymentRestaurant").value;
+    const subscription_id = $("paymentSubscription").value || null;
+    const amount = Number($("paymentAmount").value);
+    const payment_date = $("paymentDate").value;
+    const payment_method = $("paymentMethod").value || null;
+    const reference_number = $("paymentReference").value.trim() || null;
+    const notes = $("paymentNotes").value.trim() || null;
+    const status = $("paymentStatus").value;
+
+    if (!restaurant_id || !Number.isFinite(amount) || amount <= 0 || !payment_date) {
+      return showMessage("اختر المطعم وأدخل مبلغًا صحيحًا وتاريخ الدفع.", true);
+    }
+
+    const button = $("addPaymentBtn");
+    button.disabled = true;
+    button.textContent = "جاري حفظ الدفعة...";
+    const { error } = await client.from("subscription_payments").insert({
+      restaurant_id, subscription_id, amount, payment_date,
+      payment_method, reference_number, notes, status
+    });
+    button.disabled = false;
+    button.textContent = "حفظ الدفعة";
+    if (error) return showMessage("تعذر حفظ الدفعة: " + error.message, true);
+
+    $("paymentAmount").value = "";
+    $("paymentReference").value = "";
+    $("paymentNotes").value = "";
+    $("paymentMethod").value = "";
+    $("paymentStatus").value = "paid";
+    showMessage("تم تسجيل الدفعة بنجاح.");
+    await loadData();
+  };
+
+  $("previewPaymentBtn").onclick = () => {
+    const restaurant = restaurants.find(item => item.id === $("paymentRestaurant").value);
+    const selectedSub = $("paymentSubscription").value;
+    const subscription = selectedSub
+      ? null
+      : null;
+    const sampleSubscription = selectedSub
+      ? {plan_name: $("paymentSubscription").selectedOptions[0]?.textContent || "اشتراك تجريبي"}
+      : null;
+    if (!restaurant) return showMessage("اختر المطعم أولًا لمعاينة الإيصال.", true);
+    printPaymentReceipt({
+      id: "00000000-0000-0000-0000-000000000000",
+      amount: 100,
+      payment_date: $("paymentDate").value || new Date().toISOString().slice(0, 10),
+      payment_method: "مثال توضيحي",
+      reference_number: "مثال فقط",
+      notes: "بيانات تجريبية للمعاينة فقط",
+      status: "paid"
+    }, restaurant, sampleSubscription || subscription, true);
+  };
+
+  $("subscriptionRestaurant").onchange = () => {
+    $("subscriptionBranch").value = "";
+    loadData();
+  };
+
+  $("addSubscriptionBtn").onclick = async () => {
+    const restaurant_id = $("subscriptionRestaurant").value;
+    const branch_id = $("subscriptionBranch").value;
+    const plan_name = $("planName").value.trim();
+    const amount = Number($("amount").value);
+    const status = $("subscriptionStatus").value;
+    const startValue = $("subscriptionStart").value;
+    const endValue = $("subscriptionEnd").value;
+
+    if (!restaurant_id || !branch_id || !plan_name || !Number.isFinite(amount) || amount < 0 || !startValue)
+      return showMessage("اختر المطعم والفرع واكتب نوع الاشتراك والمبلغ وتاريخ البداية.", true);
+    if (endValue && endValue < startValue)
+      return showMessage("تاريخ النهاية يجب أن يكون بعد تاريخ البداية أو مساويًا له.", true);
+
+    const starts_at = new Date(startValue + "T00:00:00").toISOString();
+    const ends_at = endValue ? new Date(endValue + "T23:59:59").toISOString() : null;
+    // لا تسمح بإنشاء اشتراك نشط مكرر للفرع نفسه.
+    if (status === "active" || status === "trial") {
+      const { data: existing, error: checkError } = await client
+        .from("subscriptions")
+        .select("id,plan_name,status")
+        .eq("branch_id", branch_id)
+        .in("status", ["active", "trial"]);
+      if (checkError) return showMessage("تعذر التحقق من اشتراك الفرع: " + checkError.message, true);
+      if (existing && existing.length) {
+        return showMessage(
+          "هذا الفرع لديه اشتراك نشط أو تجريبي بالفعل. استخدم زر «تعديل» في سجل الاشتراكات لتغيير السعر أو المدة بدل إنشاء اشتراك نشط مكرر.",
+          true
+        );
+      }
+    }
+
+    const { error } = await client.from("subscriptions").insert({
+      restaurant_id, branch_id, plan_name, amount, status, starts_at, ends_at
+    });
+
+    if (error) return showMessage(error.message, true);
+    $("amount").value = "";
+    $("subscriptionEnd").value = "";
+    showMessage("تم إنشاء اشتراك مستقل للفرع بنجاح.");
+    await loadData();
+  };
+
+  verifyAdmin();
+})();
+</script>
+</body>
+</html>
