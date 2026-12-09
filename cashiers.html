@@ -52,7 +52,7 @@ async function call(action,extra={}){
    const response=error.context;
    if(response && typeof response.json==="function"){
     const body=await response.clone().json();
-    if(body?.error) detail=body.error;
+    if(body?.database_error){ detail=[body.error,body.database_error,body.database_code,body.database_hint].filter(Boolean).join(" | "); }else if(body?.error){ detail=body.error; }
    }
   }catch(_){}
   throw new Error(detail);
