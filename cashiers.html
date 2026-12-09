@@ -21,6 +21,10 @@ button:disabled{opacity:.5}.green{background:#176747}.red{background:#a9322a}.li
 <div id="msg" class="msg"></div>
 <section id="panel" hidden>
 <div class="card">
+<label for="restaurantSelect">اختر المطعم</label>
+<select id="restaurantSelect"></select>
+</div>
+<div class="card">
 <h3>إضافة كاشير</h3>
 <p>اسم المستخدم فريد في منصة رنين. الحد الأعلى كاشيران لكل مطعم.</p>
 <input id="username" maxlength="24" autocomplete="off" autocapitalize="none" placeholder="اسم المستخدم بالإنجليزية">
@@ -65,11 +69,23 @@ async function init(){
  const list=(ids||[]).map(x=>typeof x==="string"?x:x.restaurant_id).filter(Boolean);
  const {data:staff,error:se}=await client.from("staff").select("restaurant_id,role").eq("user_id",user.user.id).in("restaurant_id",list);
  if(se){msg("تعذر التحقق من الصلاحيات.");return}
- const allowed=(staff||[]).filter(x=>["owner","manager"].includes(x.role)).map(x=>x.restaurant_id);
- if(allowed.length!==1){msg("هذه الصفحة تتطلب مالكًا أو مديرًا لمطعم واحد.");return}
- rid=allowed[0];const {data:r,error:re}=await client.from("restaurants").select("name").eq("id",rid).single();
- if(re){msg("تعذر تحميل المطعم.");return}
- $("restaurant").textContent="المطعم: "+r.name;$("panel").hidden=false;await load();
+ const allowed=[...new Set((staff||[]).filter(x=>["owner","manager"].includes(x.role)).map(x=>x.restaurant_id))];
+ if(!allowed.length){msg("لا يوجد لديك مطعم تملك صلاحية إدارته.");return}
+ const {data:restaurantRows,error:re}=await client.from("restaurants").select("id,name").in("id",allowed).order("name");
+ if(re||!restaurantRows?.length){msg("تعذر تحميل المطاعم.");return}
+ const selector=$("restaurantSelect");
+ selector.replaceChildren(...restaurantRows.map(r=>{const option=document.createElement("option");option.value=r.id;option.textContent=r.name;return option;}));
+ rid=selector.value;
+ $("restaurant").textContent="المطعم: "+(restaurantRows.find(r=>r.id===rid)?.name||"");
+ $("panel").hidden=false;
+ selector.addEventListener("change",async()=>{
+  rid=selector.value;
+  const selected=restaurantRows.find(r=>r.id===rid);
+  $("restaurant").textContent="المطعم: "+(selected?.name||"");
+  msg("");
+  await load();
+ });
+ await load();
 }
 $("create").onclick=async()=>{
  const username=$("username").value.trim().toLowerCase(),password=$("password").value;
