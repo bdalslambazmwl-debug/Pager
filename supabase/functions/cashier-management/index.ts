@@ -274,10 +274,54 @@ Deno.serve(async (req: Request) => {
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(branchId)) {
         return respond({ error: "اختر فرعًا صحيحًا." }, 400);
       }
+      // تشخيص تعيين الفرع: نبحث بالمعرّف وحده أولاً ثم نقارن المطعم.
+      // هذا يوضح هل وصل معرّف فرع/مطعم مختلف دون تغيير أي بيانات.
       const { data: branch, error: branchError } = await admin
-        .from("branches").select("id")
-        .eq("id", branchId).eq("restaurant_id", restaurantId).maybeSingle();
-      if (branchError || !branch) return respond({ error: "الفرع لا يتبع هذا المطعم." }, 400);
+        .from("branches")
+        .select("id,restaurant_id,name")
+        .eq("id", branchId)
+        .maybeSingle();
+
+      if (branchError) {
+        console.error("set_branch lookup failed", {
+          branch_id: branchId,
+          restaurant_id: restaurantId,
+          code: branchError.code,
+          message: branchError.message,
+        });
+        return respond({
+          error: "تعذر التحقق من الفرع في قاعدة البيانات.",
+          diagnostic: {
+            branch_id_received: branchId,
+            restaurant_id_received: restaurantId,
+            database_code: branchError.code ?? null,
+            database_message: branchError.message,
+          },
+        }, 500);
+      }
+
+      if (!branch) {
+        return respond({
+          error: "معرّف الفرع المرسل غير موجود في قاعدة البيانات.",
+          diagnostic: {
+            branch_id_received: branchId,
+            restaurant_id_received: restaurantId,
+            branch_found: false,
+          },
+        }, 400);
+      }
+
+      if (branch.restaurant_id !== restaurantId) {
+        return respond({
+          error: "الفرع موجود لكنه مرتبط بمعرّف مطعم مختلف.",
+          diagnostic: {
+            branch_id_received: branchId,
+            restaurant_id_received: restaurantId,
+            branch_restaurant_id: branch.restaurant_id,
+            branch_name: branch.name,
+          },
+        }, 400);
+      }
 
       const { data: account, error: accountError } = await admin
         .from("cashier_accounts")
