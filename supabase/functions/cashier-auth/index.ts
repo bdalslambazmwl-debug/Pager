@@ -41,14 +41,8 @@ Deno.serve(async (req: Request) => {
       auth: { persistSession: false, autoRefreshToken: false },
       global: { fetch: adminFetch },
     });
-    const { data: account, error: lookupError } = await lookup
-      .from("cashier_accounts").select("is_active")
-      .eq("username", username).maybeSingle();
-
-    if (lookupError || !account || account.is_active !== true) {
-      return respond({ error: "اسم المستخدم أو كلمة المرور غير صحيحة." }, 401);
-    }
-
+    // Always route syntactically valid attempts through Supabase Auth first,
+    // including unknown usernames, so Auth's built-in sign-in rate limits apply.
     const auth = createClient(url, publishable, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
@@ -57,6 +51,14 @@ Deno.serve(async (req: Request) => {
       password,
     });
     if (error || !data.session) {
+      return respond({ error: "اسم المستخدم أو كلمة المرور غير صحيحة." }, 401);
+    }
+
+    const { data: account, error: lookupError } = await lookup
+      .from("cashier_accounts").select("is_active")
+      .eq("username", username).maybeSingle();
+
+    if (lookupError || !account || account.is_active !== true) {
       return respond({ error: "اسم المستخدم أو كلمة المرور غير صحيحة." }, 401);
     }
 
