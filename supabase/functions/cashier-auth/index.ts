@@ -1,0 +1,60 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+const respond = (body: Record<string, unknown>, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return respond({ error: "Method not allowed" }, 405);
+
+  try {
+    const url = Deno.env.get("SUPABASE_URL");
+    const publishableRaw = Deno.env.get("SUPABASE_PUBLISHABLE_KEYS");
+    const publishable = publishableRaw ? JSON.parse(publishableRaw).default ?? "" : "";
+    if (!url || !publishable) return respond({ error: "Server configuration missing" }, 500);
+
+    const payload = await req.json().catch(() => null);
+    const username = typeof payload?.username === "string" ? payload.username.trim().toLowerCase() : "";
+    const password = typeof payload?.password === "string" ? payload.password : "";
+    if (!/^[a-z0-9._-]{3,24}$/.test(username) || !password || password.length > 72) {
+      return respond({ error: "اسم المستخدم أو كلمة المرور غير صحيحة." }, 401);
+    }
+
+    // Username-to-email mapping stays on the server and is never returned to the browser.
+    const lookup = createClient(url, publishable, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: account, error: lookupError } = await lookup
+      .from("cashier_accounts").select("is_active")
+      .eq("username", username).maybeSingle();
+
+    if (lookupError || !account || account.is_active !== true) {
+      return respond({ error: "اسم المستخدم أو كلمة المرور غير صحيحة." }, 401);
+    }
+
+    const auth = createClient(url, publishable, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data, error } = await auth.auth.signInWithPassword({
+      email: username + "@cashier.raneen.invalid",
+      password,
+    });
+    if (error || !data.session) {
+      return respond({ error: "اسم المستخدم أو كلمة المرور غير صحيحة." }, 401);
+    }
+
+    return respond({ session: data.session });
+  } catch (error) {
+    console.error("cashier-auth failed", error);
+    return respond({ error: "تعذر تسجيل الدخول حاليًا." }, 500);
+  }
+});
