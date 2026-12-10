@@ -705,12 +705,11 @@ window.addEventListener("unhandledrejection", event => {
     );
     if (!select) return;
     button.disabled = true;
-    const update = isManagement
-      ? {management_mode: select.value}
-      : {system_mode: select.value};
-    const { error } = await client.from("restaurants")
-      .update(update)
-      .eq("id", restaurantId);
+    const { error } = await client.rpc("admin_update_restaurant_modes", {
+      p_restaurant_id: restaurantId,
+      p_system_mode: isManagement ? null : select.value,
+      p_management_mode: isManagement ? select.value : null
+    });
     button.disabled = false;
     if (error) return showMessage(
       (isManagement ? "تعذر حفظ نوع الإدارة: " : "تعذر حفظ نوع النظام: ") + error.message,
