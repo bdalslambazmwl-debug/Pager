@@ -12,6 +12,11 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
+      - name: Validate staging confirmation
+        if: ${{ inputs.confirm_staging != 'DEPLOY-STAGING' }}
+        run: |
+          echo "Deployment blocked: type DEPLOY-STAGING to continue."
+          exit 1
       - name: Checkout Raneen staging source
         uses: actions/checkout@v4
         with:
