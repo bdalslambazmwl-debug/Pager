@@ -13,8 +13,10 @@ jobs:
     if: ${{ inputs.confirm_staging == 'DEPLOY-STAGING' }}
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout selected branch
+      - name: Checkout staging branch
         uses: actions/checkout@v4
+        with:
+          ref: release/raneen-staging
 
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v1
