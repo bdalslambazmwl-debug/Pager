@@ -224,7 +224,17 @@ window.addEventListener("unhandledrejection", event => {
         ...extra
       }
     });
-    if (error) throw new Error(error.message || "تعذر الاتصال بإدارة الكاشير.");
+    if (error) {
+      let serverMessage = "";
+      try {
+        const response = error.context;
+        if (response && typeof response.json === "function") {
+          const body = await response.json();
+          serverMessage = body?.error || body?.message || "";
+        }
+      } catch (_) {}
+      throw new Error(serverMessage || error.message || "تعذر الاتصال بإدارة الكاشير.");
+    }
     if (data?.error) throw new Error(data.error);
     return data;
   }
