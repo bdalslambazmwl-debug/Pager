@@ -1403,7 +1403,10 @@ $("saveGoogleReviewUrl").addEventListener("click", async () => {
     catch(e) { message("أدخل رابط تقييم Google صحيحًا يبدأ بـ https://"); return; }
   }
   $("saveGoogleReviewUrl").disabled = true;
-  const {error} = await client.from("restaurants").update({google_review_url:normalized}).eq("id",selectedRestaurant);
+  const {error} = await client.rpc("owner_update_google_review_url", {
+    p_restaurant_id: selectedRestaurant,
+    p_google_review_url: normalized
+  });
   $("saveGoogleReviewUrl").disabled = false;
   if(error){message("تعذر حفظ رابط التقييم: "+error.message);return;}
   const currentRestaurant=restaurants.find(r=>r.id===selectedRestaurant);
