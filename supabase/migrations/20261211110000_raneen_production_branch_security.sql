@@ -40,6 +40,9 @@ end $$;
 alter table public.orders
   validate constraint orders_branch_restaurant_fkey;
 
+alter table public.staff
+  validate constraint staff_branch_restaurant_fkey;
+
 -- Atomic cashier assignment used only by the trusted cashier-management Edge Function.
 create or replace function public.manage_cashier_assignment(
   p_user_id uuid,
@@ -320,9 +323,9 @@ begin
   where o.branch_id = p_branch_id and o.order_day = v_order_day;
 
   insert into public.orders (
-    restaurant_id, branch_id, number, token, order_day, invoice_number, status, total_amount
+    restaurant_id, branch_id, number, order_day, invoice_number, status, total_amount
   ) values (
-    v_restaurant_id, p_branch_id, v_number, gen_random_uuid(), v_order_day,
+    v_restaurant_id, p_branch_id, v_number, v_order_day,
     v_invoice_number, 'preparing', 0
   ) returning id, token into v_order_id, v_token;
 
