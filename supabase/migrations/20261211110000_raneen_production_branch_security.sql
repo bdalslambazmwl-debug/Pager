@@ -119,7 +119,7 @@ language sql
 stable
 security definer
 set search_path = ''
-as $
+as $is_active_cashier$
   select exists (
     select 1
     from public.staff s
@@ -133,7 +133,7 @@ as $
       and s.role = 'cashier'
       and ca.is_active = true
   );
-$;
+$is_active_cashier$;
 
 revoke all on function public.is_active_cashier_for_branch(uuid, uuid) from public, anon;
 grant execute on function public.is_active_cashier_for_branch(uuid, uuid) to authenticated;
