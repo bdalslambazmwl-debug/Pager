@@ -535,6 +535,11 @@ async function loadDashboard() {
 
 function applyManagementModeUI(restaurant) {
   const managed = restaurant?.management_mode === "managed_by_raneen";
+  // إدارة حسابات الكاشير أصبحت حصرية للوحة إدارة منصة رنين.
+  ["cashierHeading", "cashierManagementSection"].forEach(id => {
+    const el = $(id);
+    if (el) el.hidden = true;
+  });
   const ownerSections = [
     "cashierHeading", "cashierManagementSection",
     "branchHeading", "branchManagement",
