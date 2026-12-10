@@ -1,6 +1,6 @@
 // إعدادات الاتصال حسب نطاق الموقع.
 // المعاينات والنطاقات غير المعروفة تستخدم Staging حتى لا تكتب في قاعدة الإنتاج.
-const productionHosts = new Set(["pager-order.vercel.app"]);
+const productionHosts = new Set(["pager-order.vercel.app", "restaurant-order-pager.vercel.app"]);
 const isProduction = productionHosts.has(window.location.hostname);
 
 window.CFG = isProduction
