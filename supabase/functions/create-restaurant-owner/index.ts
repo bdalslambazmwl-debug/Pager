@@ -117,7 +117,13 @@ Deno.serve(async (req: Request) => {
       if (ownerRowsError) {
         return respond({ error: "Could not verify existing owner account: " + ownerRowsError.message }, 500);
       }
-      if (!ownerRows || ownerRows.length === 0) {
+      // Allow the currently authenticated platform administrator to link
+      // their own existing account as an owner for staging/testing.
+      // Other existing accounts must already be restaurant owners.
+      if (
+        existingUser.id !== userData.user.id &&
+        (!ownerRows || ownerRows.length === 0)
+      ) {
         return respond({
           error: "هذا البريد مسجل، لكنه ليس حساب مالك مطعم. لم يتم إجراء أي تغيير.",
           code: "EXISTING_ACCOUNT_NOT_OWNER",
