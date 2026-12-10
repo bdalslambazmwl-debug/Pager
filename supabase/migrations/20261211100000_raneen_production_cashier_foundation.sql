@@ -26,6 +26,10 @@ create unique index if not exists branches_id_restaurant_uidx
 alter table public.staff
   add column if not exists branch_id uuid;
 
+-- Allow the configured maximum of two cashiers per restaurant branch.
+-- The old partial index limited the entire restaurant to one cashier.
+drop index if exists public.staff_one_cashier_per_restaurant;
+
 create table if not exists public.cashier_accounts (
   id uuid primary key default gen_random_uuid(),
   username text not null,
@@ -66,6 +70,27 @@ begin
       not valid;
   end if;
 end $$;
+
+-- Fail safely rather than silently leaving the existing cashier unassigned.
+do $
+begin
+  if not exists (
+    select 1 from public.branches
+    where id = '8ee69977-e766-43ac-b156-c963460032cf'::uuid
+      and restaurant_id = 'c43c9c83-ffce-4d85-a0ce-d8a040546d60'::uuid
+  ) then
+    raise exception 'The selected main branch does not belong to the demo restaurant';
+  end if;
+
+  if not exists (
+    select 1 from public.staff
+    where restaurant_id = 'c43c9c83-ffce-4d85-a0ce-d8a040546d60'::uuid
+      and user_id = 'ae95ef5c-681a-4a98-a43a-3309b27b0323'::uuid
+      and role = 'cashier'
+  ) then
+    raise exception 'The existing demo cashier staff record was not found; refusing to create an unlinked cashier account';
+  end if;
+end $;
 
 -- Assign the existing demo restaurant cashier to the branch explicitly selected
 -- by the owner. This does not alter the Supabase Auth identity or password.
