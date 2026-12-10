@@ -151,7 +151,7 @@ Deno.serve(async (req: Request) => {
       type: "invite",
       email,
       options: {
-        redirectTo: "https://pager-order.vercel.app/owner.html",
+        redirectTo: "https://pager-order-git-release-raneen-staging-pager5.vercel.app/owner.html",
       },
     });
     const invitation = inviteResult.data;
