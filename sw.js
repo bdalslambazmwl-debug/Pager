@@ -8,7 +8,7 @@ self.addEventListener("push", (event) => {
 
   const title = typeof data.title === "string" && data.title
     ? data.title
-    : "تحديث طلبك من Pager";
+    : "تحديث طلبك من رنين | Raneen";
   const options = {
     body: typeof data.body === "string" && data.body
       ? data.body

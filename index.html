@@ -7,6 +7,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 :root{--ink:#12201c;--paper:#f2f4f0;--line:#d5dbd6;--g:#19b36b;--a:#f0b429}
 *{box-sizing:border-box}
@@ -40,15 +41,21 @@ header button{width:auto;margin:0;padding:8px 14px}
 <main>
 <section id="login" class="hide">
   <h1>دخول الكاشير</h1>
-  <input id="em" type="email" placeholder="البريد الإلكتروني" autocomplete="username">
+  <input id="em" type="text" placeholder="اسم المستخدم" autocomplete="username" autocapitalize="none" spellcheck="false">
   <input id="pw" type="password" placeholder="كلمة المرور" autocomplete="current-password">
   <button class="p" id="go">دخول</button>
+  <p style="font-size:13px;color:#5d6a64;margin-top:12px">إذا نسيت كلمة المرور، تواصل مع مالك المطعم لإعادة تعيينها.</p>
   <div class="err" id="err"></div>
 </section>
 <section id="app" class="hide">
   <header><div><strong id="rn"></strong><br><small id="bn"></small></div><button id="out">خروج</button></header>
-  <label for="branchSelect">اختر الفرع</label>
-  <select id="branchSelect" style="font:inherit;border:1px solid var(--line);border-radius:10px;padding:14px;width:100%;margin-top:10px;background:#fff"></select>
+  <div id="branchFixed" style="margin-top:8px;color:#5d6a64"></div>
+  <section id="cashierOnlyCreate" class="hide" style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:12px">
+    <strong>إنشاء طلب برقم فاتورة POS</strong>
+    <input id="newInvoiceNumber" type="text" maxlength="80" autocomplete="off" placeholder="أدخل رقم الفاتورة" style="box-sizing:border-box;width:100%;padding:12px;margin:8px 0;border:1px solid var(--line);border-radius:9px;font:inherit">
+    <button id="createInvoiceOrder" type="button">إنشاء الطلب وإظهار QR</button>
+    <div id="createOrderMessage" class="invoice-hint"></div>
+  </section>
   <button id="soundToggle" type="button">تفعيل التنبيه الصوتي</button>
   <div id="list"></div>
 </section>
@@ -56,7 +63,7 @@ header button{width:auto;margin:0;padding:8px 14px}
 <div id="m" class="hide"><div><span id="mLabel">رقم الفاتورة</span><b id="mn"></b><span id="mq"></span><small id="ml"></small><button id="mc" class="p">إغلاق</button></div></div>
 <script>
 const U=CFG.url,K=CFG.key,$=i=>document.getElementById(i);
-let S=JSON.parse(localStorage.getItem('sess')||'null'),ctx=null,tm=null,orders=[],branchList=[],knownOrderIds=null,soundEnabled=false,audioCtx=null;
+let S=JSON.parse(localStorage.getItem('sess')||'null'),ctx=null,tm=null,orders=[],completedOrders=[],knownOrderStatuses=null,soundEnabled=false,audioCtx=null;
 const show=v=>{$('login').classList.toggle('hide',v!=='login');$('app').classList.toggle('hide',v!=='app')};
 async function tok(g,d){
   const r=await fetch(U+'/auth/v1/token?grant_type='+g,{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify(d)});
@@ -75,29 +82,23 @@ async function api(p,o={}){
 }
 async function start(){
   try{
-    const st=await api('/rest/v1/staff?select=restaurant_id,restaurants(name)&limit=1');
-    if(!st.length)throw new Error('هذا الحساب غير مربوط بمطعم');
-    branchList=await api('/rest/v1/branches?select=id,name&restaurant_id=eq.'+st[0].restaurant_id+'&order=created_at.asc');
-    if(!branchList.length)throw new Error('لا يوجد فرع لهذا المطعم');
-    ctx={rid:st[0].restaurant_id,bid:branchList[0].id};
-    const savedBranch=localStorage.getItem('pager-cashier-branch:'+ctx.rid);
-    if(branchList.some(x=>x.id===savedBranch))ctx.bid=savedBranch;
+    const me=await api('/auth/v1/user');
+    const st=await api('/rest/v1/staff?select=restaurant_id,branch_id,role,restaurants(name,system_mode)&user_id=eq.'+encodeURIComponent(me.id)+'&role=eq.cashier&limit=1');
+    if(!st.length || st[0].role!=='cashier')throw new Error('هذا الحساب غير مخصص لدخول الكاشير');
+    if(!st[0].branch_id)throw new Error('حسابك غير مرتبط بفرع. اطلب من مالك المطعم تعيين فرعك.');
+    const branchRows=await api('/rest/v1/branches?select=id,name&id=eq.'+st[0].branch_id+'&restaurant_id=eq.'+st[0].restaurant_id+'&limit=1');
+    if(!branchRows.length)throw new Error('تعذر العثور على الفرع المرتبط بحسابك');
+    ctx={rid:st[0].restaurant_id,bid:st[0].branch_id,mode:st[0].restaurants.system_mode||'online_cashier'};
+    $('cashierOnlyCreate').classList.toggle('hide',ctx.mode!=='cashier_only');
     soundEnabled=localStorage.getItem('pager-cashier-sound:'+ctx.rid)==='1';
     $('rn').textContent=st[0].restaurants.name;
-    $('branchSelect').innerHTML=branchList.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join('');
-    $('branchSelect').value=ctx.bid;
-    $('bn').textContent=(branchList.find(x=>x.id===ctx.bid)||branchList[0]).name;
+    $('bn').textContent=branchRows[0].name;
+    $('branchFixed').textContent='الفرع المخصص لحسابك: '+branchRows[0].name;
     $('soundToggle').textContent=soundEnabled?'التنبيه محفوظ — اضغط لتشغيل الصوت':'تفعيل التنبيه الصوتي';
     show('app');load();clearInterval(tm);tm=setInterval(load,4000);
   }catch(e){$('err').textContent=e.message;show('login')}
 }
-$('branchSelect').onchange=()=>{
-  const selected=branchList.find(x=>x.id===$('branchSelect').value);
-  if(!selected)return;
-  ctx.bid=selected.id;localStorage.setItem('pager-cashier-branch:'+ctx.rid,ctx.bid);$('bn').textContent=selected.name;
-  knownOrderIds=null;orders=[];$('list').innerHTML='<p class="empty">جاري تحميل طلبات هذا الفرع...</p>';
-  load();
-};
+
 function enableAudio(){if(!audioCtx)audioCtx=new(window.AudioContext||window.webkitAudioContext)();return audioCtx}
 function playFiveBeeps(){
   if(!audioCtx)return;
@@ -113,7 +114,7 @@ function playFiveAlertBeeps(){
   playFiveBeeps();
 }
 $('soundToggle').onclick=async()=>{
-  if(soundEnabled&&audioCtx&&audioCtx.state==='running'){
+  if(soundEnabled){
     soundEnabled=false;localStorage.setItem('pager-cashier-sound:'+ctx.rid,'0');
     $('soundToggle').textContent='تفعيل التنبيه الصوتي';return;
   }
@@ -121,28 +122,49 @@ $('soundToggle').onclick=async()=>{
   try{
     const ac=enableAudio();
     if(ac.state==='suspended')await ac.resume();
-    playFiveBeeps();
-    $('soundToggle').textContent='إيقاف التنبيه الصوتي';
+    $('soundToggle').textContent='التنبيه الصوتي مفعّل — سيصدر عند جاهزية الطلب';
   }catch(e){
-    $('soundToggle').textContent='تعذر تشغيل الصوت — اضغط مرة أخرى';
+    $('soundToggle').textContent='تعذر تفعيل الصوت — اضغط مرة أخرى';
   }
 };
 async function load(){
   try{
     const latest=await api('/rest/v1/orders?select=id,number,invoice_number,token,status,total_amount,table_number,customer_phone&branch_id=eq.'+ctx.bid+'&status=in.(preparing,ready)&order=number.desc');
-    if(knownOrderIds===null){knownOrderIds=new Set(latest.map(o=>o.id));}
+    const completed=await api('/rest/v1/orders?select=id,number,invoice_number,status,total_amount&branch_id=eq.'+ctx.bid+'&status=eq.collected&order=number.desc&limit=50');
+    if(knownOrderStatuses===null){knownOrderStatuses=new Map(latest.map(o=>[o.id,o.status]));}
     else {
-      const hasNew=latest.some(o=>!knownOrderIds.has(o.id));
-      knownOrderIds=new Set(latest.map(o=>o.id));
-      if(hasNew)playFiveAlertBeeps();
+      const becameReady=latest.some(o=>o.status==='ready'&&knownOrderStatuses.get(o.id)==='preparing');
+      knownOrderStatuses=new Map(latest.map(o=>[o.id,o.status]));
+      if(becameReady)playFiveAlertBeeps();
     }
     orders=latest;
+    completedOrders=completed;
     await Promise.all(orders.map(async o=>{
       try{o.items=await api('/rest/v1/order_items?select=item_name,quantity,line_total&order_id=eq.'+o.id)}catch(e){o.items=[];o.itemsError=true}
     }));
     draw();
   }catch(e){}
 }
+$('createInvoiceOrder').onclick=async()=>{
+  const invoice=$('newInvoiceNumber').value.trim();
+  if(!invoice){$('createOrderMessage').textContent='رقم الفاتورة مطلوب.';$('newInvoiceNumber').focus();return}
+  const button=$('createInvoiceOrder');button.disabled=true;
+  $('createOrderMessage').textContent='جارٍ إنشاء الطلب...';
+  try{
+    const result=await api('/rest/v1/rpc/create_cashier_only_order',{
+      method:'POST',
+      body:JSON.stringify({p_branch_id:ctx.bid,p_invoice_number:invoice})
+    });
+    if(!result||!result.token||!result.order_id)throw new Error('لم يصل رمز متابعة الطلب.');
+    $('newInvoiceNumber').value='';
+    $('createOrderMessage').textContent='تم إنشاء الطلب رقم '+result.number+'.';
+    await load();
+    const created=orders.find(o=>o.id===result.order_id);
+    if(created)showQR(created);
+  }catch(e){
+    $('createOrderMessage').textContent='تعذر إنشاء الطلب: '+e.message;
+  }finally{button.disabled=false}
+};
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function draw(){
   const L=$('list');
@@ -151,11 +173,13 @@ function draw(){
   const activeValue=activeId?active.value:null;
   const activeStart=activeId?active.selectionStart:null;
   const activeEnd=activeId?active.selectionEnd:null;
-  if(!orders.length){L.innerHTML='<p class="empty">لا توجد طلبات نشطة حالياً.</p>';return}
-  L.innerHTML=orders.map(o=>{
-    const customerInfo='<div class="customer-order-info">'+(o.table_number?'<div>🪑 الطاولة: <b>'+esc(o.table_number)+'</b></div>':'')+(o.customer_phone?'<div>📞 جوال العميل: <b>'+esc(o.customer_phone)+'</b></div>':'')+'</div>';const detail=o.itemsError?'<small>تفاصيل الأصناف ستظهر بعد تفعيل تحديث قاعدة البيانات.</small>':(o.items||[]).map(i=>'<div>'+esc(i.item_name)+' × '+Number(i.quantity)+' <small>('+Number(i.line_total).toFixed(2)+' ر.س)</small></div>').join('')||'<small>لا توجد تفاصيل أصناف لهذا الطلب.</small>';
+  const activeHtml=orders.length?orders.map(o=>{
+    const customerInfo='<div class="customer-order-info">'+(o.table_number?'<div>🪑 الطاولة: <b>'+esc(o.table_number)+'</b></div>':'')+(o.customer_phone?'<div>📞 جوال العميل: <b>'+esc(o.customer_phone)+'</b></div>':'')+'</div>';
+    const detail=o.itemsError?'<small>تفاصيل الأصناف ستظهر بعد تفعيل تحديث قاعدة البيانات.</small>':(o.items||[]).map(i=>'<div>'+esc(i.item_name)+' × '+Number(i.quantity)+' <small>('+Number(i.line_total).toFixed(2)+' ر.س)</small></div>').join('')||(ctx.mode==='cashier_only'?'<small>طلب كاشير — لا توجد أصناف إلكترونية.</small>':'<small>لا توجد تفاصيل أصناف لهذا الطلب.</small>');
     return '<div class="order '+(o.status==='ready'?'ready':'')+'"><div class="row"><b>'+Number(o.number)+'</b><span>'+(o.status==='ready'?'جاهز':'قيد التحضير')+'</span><button data-a="qr" data-i="'+o.id+'">QR</button>'+(o.status==='ready'?'<button class="p" data-a="done" data-i="'+o.id+'">تم الاستلام</button>':'<button class="p" data-a="ready" data-i="'+o.id+'">جاهز</button>')+'</div><div class="invoice-box"><input id="inv-'+o.id+'" type="text" inputmode="numeric" placeholder="رقم الفاتورة الذي يكتبه الكاشير" value="'+esc(o.invoice_number||'')+'"><button data-a="saveInvoice" data-i="'+o.id+'">حفظ الفاتورة</button></div><div class="invoice-hint">رقم الطلب اليومي: '+Number(o.number)+' — مستقل عن رقم الفاتورة</div><div class="details">'+customerInfo+detail+'<strong>الإجمالي: '+Number(o.total_amount||0).toFixed(2)+' ر.س</strong></div></div>';
-  }).join('');
+  }).join(''):'<p class="empty">لا توجد طلبات نشطة حالياً.</p>';
+  const completedHtml=completedOrders.length?completedOrders.map(o=>'<div class="order"><div class="row"><b>الطلب اليومي: '+Number(o.number)+'</b><span>تم الاستلام</span></div><div class="details">رقم الفاتورة: '+(o.invoice_number?esc(o.invoice_number):'لم تُسجّل')+'<br><strong>الإجمالي: '+Number(o.total_amount||0).toFixed(2)+' ر.س</strong></div></div>').join(''):'<p class="empty">لا توجد طلبات مكتملة لهذا الفرع.</p>';
+  L.innerHTML='<h3>الطلبات الحالية</h3>'+activeHtml+'<h3>الطلبات المكتملة</h3>'+completedHtml;
   if(activeId){
     const restored=$(activeId);
     if(restored){
@@ -175,13 +199,13 @@ $('list').onclick=async e=>{
     const field=$('inv-'+o.id),value=field.value.trim();
     if(!value){alert('اكتب رقم الفاتورة أولاً');return}
     b.disabled=true;
-    try{await api('/rest/v1/orders?id=eq.'+o.id,{method:'PATCH',body:JSON.stringify({invoice_number:value})});await load();alert('تم حفظ رقم الفاتورة')}
+    try{await api('/rest/v1/rpc/update_cashier_order',{method:'POST',body:JSON.stringify({p_order_id:o.id,p_status:null,p_invoice_number:value})});await load();alert('تم حفظ رقم الفاتورة')}
     catch(e){alert('تعذر حفظ رقم الفاتورة: '+e.message);b.disabled=false}
     return;
   }
   b.disabled=true;
-  const body=b.dataset.a==='ready'?{status:'ready',ready_at:new Date().toISOString()}:{status:'collected'};
-  try{await api('/rest/v1/orders?id=eq.'+o.id,{method:'PATCH',body:JSON.stringify(body)});await load()}catch(e){alert(e.message)}
+  const nextStatus=b.dataset.a==='ready'?'ready':'collected';
+  try{await api('/rest/v1/rpc/update_cashier_order',{method:'POST',body:JSON.stringify({p_order_id:o.id,p_status:nextStatus,p_invoice_number:null})});await load()}catch(e){alert(e.message)}
 };
 
 function showQR(o){
@@ -195,7 +219,24 @@ $('mc').onclick=()=>$('m').classList.add('hide');
 $('out').onclick=out;
 $('go').onclick=async()=>{
   $('err').textContent='';
-  try{await tok('password',{email:$('em').value.trim(),password:$('pw').value});start()}catch(e){$('err').textContent=e.message}
+  const username=$('em').value.trim().toLowerCase(),password=$('pw').value;
+  if(!username||!password){$('err').textContent='اكتب اسم المستخدم وكلمة المرور.';return}
+  $('go').disabled=true;
+  try{
+    const response=await fetch(U+'/functions/v1/cashier-auth',{
+      method:'POST',
+      headers:{apikey:K,Authorization:'Bearer '+K,'Content-Type':'application/json'},
+      body:JSON.stringify({username,password})
+    });
+    const result=await response.json();
+    if(!response.ok||!result.session)throw new Error(result.error||'تعذر تسجيل الدخول.');
+    const session=result.session;
+    S={access_token:session.access_token,refresh_token:session.refresh_token,exp:Math.floor(Date.now()/1000)+session.expires_in};
+    localStorage.setItem('sess',JSON.stringify(S));
+    $('pw').value='';
+    await start();
+  }catch(e){$('err').textContent=e.message}
+  finally{$('go').disabled=false}
 };
 S?start():show('login');
 </script>

@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>إدارة منصة Pager</title>
+  <title>إدارة منصة رنين | Raneen</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="./config.js"></script>
   <style>
@@ -21,11 +21,15 @@
     .stat{background:#eef2f5;padding:15px;border-radius:8px;flex:1;min-width:100px}
     #message{padding:10px;color:#9b2525}
     .help{color:#687684;font-size:14px}
+    .quick-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}
+    .quick-nav a{display:block;text-align:center;text-decoration:none;background:#eef2f5;color:#17212b;padding:12px 8px;border-radius:8px;font-weight:bold}
+    section[id]{scroll-margin-top:14px}
+    @media(min-width:600px){.quick-nav{grid-template-columns:repeat(4,minmax(0,1fr))}}
   </style>
 </head>
 <body>
 <header>
-  <h2>Pager | إدارة المنصة</h2>
+  <h2>رنين | Raneen — إدارة المنصة</h2>
   <p>إدارة المطاعم والفروع والاشتراكات</p>
 </header>
 
@@ -49,16 +53,33 @@
       </div>
       <button id="refreshBtn">تحديث البيانات</button>
       <div id="message"></div>
+      <nav class="quick-nav" aria-label="التنقل السريع">
+        <a href="#restaurantsSection">المطاعم</a>
+        <a href="#branchesSection">الفروع</a>
+        <a href="#subscriptionsSection">الاشتراكات</a>
+        <a href="#paymentsSection">المدفوعات</a>
+      </nav>
     </section>
 
     <section>
       <h3>إضافة مطعم</h3>
       <input id="restaurantName" placeholder="اسم المطعم">
       <input id="restaurantSlug" placeholder="رابط المطعم المختصر بالإنجليزية">
+      <label for="restaurantMode">نوع نظام المطعم</label>
+      <select id="restaurantMode">
+        <option value="online_cashier">طلبات إلكترونية + كاشير</option>
+        <option value="cashier_only">كاشير فقط</option>
+      </select>
+      <label for="managementMode">نوع إدارة المطعم</label>
+      <select id="managementMode">
+        <option value="self_service">إدارة ذاتية بواسطة المالك</option>
+        <option value="managed_by_raneen">إدارة كاملة بواسطة رنين</option>
+      </select>
+      <p class="help">يمكن تغيير نوع الإدارة لاحقًا من بطاقة المطعم.</p>
       <button id="addRestaurantBtn">إضافة المطعم</button>
     </section>
 
-    <section>
+    <section id="branchesSection">
       <h3>إضافة فرع</h3>
       <select id="branchRestaurant"></select>
       <input id="branchName" placeholder="اسم الفرع">
@@ -67,14 +88,31 @@
 
     <section>
       <h3>إنشاء حساب مالك مطعم</h3>
-      <p class="help">سيتم إرسال دعوة إلى البريد الإلكتروني لمالك المطعم المحدد.</p>
+      <p class="help">ينشئ رابط دعوة آمنًا للمالك دون إرسال بريد إلكتروني. انسخ الرابط وأرسله له بنفسك.</p>
       <select id="ownerRestaurant"></select>
       <input id="ownerEmail" type="email" placeholder="البريد الإلكتروني للمالك">
-      <button id="addOwnerBtn">إرسال دعوة المالك</button>
+      <button id="addOwnerBtn">إنشاء رابط دعوة المالك</button>
       <div id="ownerMessage"></div>
+      <div id="ownerInviteLink"></div>
     </section>
 
-    <section>
+    <section id="cashierManagementSection">
+      <h3>إدارة حسابات الكاشير</h3>
+      <p class="help">إنشاء حسابات الكاشير وربطها بالمطاعم والفروع، مع التفعيل والإيقاف وتغيير كلمات المرور. الحد الأعلى كاشيران لكل فرع.</p>
+      <label for="cashierRestaurant">المطعم</label>
+      <select id="cashierRestaurant"></select>
+      <label for="cashierBranch">الفرع</label>
+      <select id="cashierBranch"></select>
+      <h4>إنشاء حساب كاشير</h4>
+      <input id="newCashierUsername" maxlength="24" autocomplete="off" autocapitalize="none" placeholder="اسم المستخدم بالإنجليزية">
+      <input id="newCashierPassword" type="password" autocomplete="new-password" minlength="8" maxlength="72" placeholder="كلمة المرور (8 أحرف على الأقل)">
+      <button id="createCashierBtn" type="button">إنشاء حساب الكاشير</button>
+      <div id="cashierAdminMessage" class="help" role="status"></div>
+      <h4>الحسابات المسجلة للمطعم</h4>
+      <div id="cashierAccountsList">اختر مطعمًا لتحميل الحسابات.</div>
+    </section>
+
+    <section id="subscriptionsSection">
       <h3>إضافة اشتراك</h3>
       <select id="subscriptionRestaurant"></select>
       <input id="planName" value="شهري" placeholder="نوع الاشتراك">
@@ -98,7 +136,7 @@
       <div id="subscriptionsList"></div>
     </section>
 
-    <section>
+    <section id="paymentsSection">
       <h3>تسجيل دفعة اشتراك</h3>
       <p class="help">يسجل هذا القسم الدفعات الفعلية فقط، ولا يغيّر مبلغ الاشتراك أو حالته.</p>
       <select id="paymentRestaurant"></select>
@@ -119,7 +157,8 @@
         <option value="pending">معلّقة</option>
       </select>
       <textarea id="paymentNotes" rows="2" placeholder="ملاحظات (اختياري)" style="box-sizing:border-box;width:100%;padding:12px;margin:7px 0;border:1px solid #ddd;border-radius:8px;font-size:16px"></textarea>
-      <button id="addPaymentBtn">حفظ الدفعة</button>\n      <button id="previewPaymentBtn" type="button" class="secondary">معاينة شكل الإيصال (تجريبي)</button>
+      <button id="addPaymentBtn">حفظ الدفعة</button>
+      <button id="previewPaymentBtn" type="button" class="secondary">معاينة شكل الإيصال (تجريبي)</button>
     </section>
 
     <section>
@@ -127,13 +166,23 @@
       <div id="paymentsList"></div>
     </section>
 
-    <section>
+    <section id="restaurantsSection">
       <h3>المطاعم المسجلة</h3>
       <div id="restaurantsList"></div>
     </section>
   </div>
 </main>
 
+<script>
+window.addEventListener("error", event => {
+  const box = document.getElementById("loginMessage");
+  if (box) box.textContent = "تعذر تشغيل صفحة الدخول: " + (event.message || "خطأ في تحميل أحد ملفات الصفحة");
+});
+window.addEventListener("unhandledrejection", event => {
+  const box = document.getElementById("loginMessage");
+  if (box) box.textContent = "تعذر إكمال الاتصال: " + (event.reason?.message || String(event.reason || "خطأ غير معروف"));
+});
+</script>
 <script>
 (() => {
   const $ = id => document.getElementById(id);
@@ -148,12 +197,173 @@
     return;
   }
 
+  if (!window.supabase || typeof window.supabase.createClient !== "function") {
+    $("loginMessage").textContent = "تعذر تحميل مكتبة الاتصال بـ Supabase. تحقق من اتصال الإنترنت ثم حدّث الصفحة.";
+    return;
+  }
+
   const client = window.supabase.createClient(
     window.CFG.url,
     window.CFG.key
   );
 
   let restaurants = [];
+  let subscriptions = [];
+  let cashierBranches = [];
+
+  function cashierMessage(message, error = false) {
+    $("cashierAdminMessage").textContent = message;
+    $("cashierAdminMessage").style.color = error ? "#b42318" : "#167044";
+  }
+
+  async function cashierCall(action, extra = {}) {
+    const { data, error } = await client.functions.invoke("cashier-management", {
+      body: {
+        action,
+        restaurant_id: $("cashierRestaurant").value,
+        ...extra
+      }
+    });
+    if (error) {
+      let serverMessage = "";
+      try {
+        const response = error.context;
+        if (response && typeof response.json === "function") {
+          const body = await response.json();
+          serverMessage = body?.error || body?.message || "";
+        }
+      } catch (_) {}
+      throw new Error(serverMessage || error.message || "تعذر الاتصال بإدارة الكاشير.");
+    }
+    if (data?.error) throw new Error(data.error);
+    return data;
+  }
+
+  function populateCashierBranches() {
+    const restaurantId = $("cashierRestaurant").value;
+    const branches = cashierBranches.filter(branch => branch.restaurant_id === restaurantId);
+    const select = $("cashierBranch");
+    select.replaceChildren();
+    branches.forEach(branch => {
+      const option = document.createElement("option");
+      option.value = branch.id;
+      option.textContent = branch.name;
+      select.appendChild(option);
+    });
+    if (!branches.length) cashierMessage("لا توجد فروع لهذا المطعم. أضف فرعًا أولًا.", true);
+  }
+
+  async function loadCashierAccounts() {
+    const list = $("cashierAccountsList");
+    list.textContent = "جارٍ تحميل حسابات الكاشير...";
+    try {
+      const result = await cashierCall("list");
+      list.replaceChildren();
+      if (!result.accounts?.length) {
+        list.textContent = "لا توجد حسابات كاشير لهذا المطعم.";
+        return;
+      }
+      result.accounts.forEach(account => {
+        const row = document.createElement("div");
+        row.className = "item";
+        const branch = cashierBranches.find(item => item.id === account.branch_id);
+        const title = document.createElement("strong");
+        title.textContent = account.username + (account.is_active ? " — نشط" : " — موقوف");
+        const detail = document.createElement("div");
+        detail.className = "help";
+        detail.textContent = "الفرع: " + (branch?.name || "غير محدد");
+        const actions = document.createElement("div");
+        actions.style.display = "flex";
+        actions.style.flexWrap = "wrap";
+        actions.style.gap = "8px";
+        const branchSelect = document.createElement("select");
+        branchSelect.style.flex = "1";
+        cashierBranches.filter(item => item.restaurant_id === $("cashierRestaurant").value).forEach(item => {
+          const option = document.createElement("option");
+          option.value = item.id;
+          option.textContent = item.name;
+          branchSelect.appendChild(option);
+        });
+        branchSelect.value = account.branch_id || "";
+        const saveBranch = document.createElement("button");
+        saveBranch.type = "button";
+        saveBranch.className = "secondary";
+        saveBranch.textContent = "حفظ الفرع";
+        saveBranch.style.width = "auto";
+        saveBranch.onclick = async () => {
+          if (!branchSelect.value) return cashierMessage("اختر فرعًا صحيحًا.", true);
+          saveBranch.disabled = true;
+          try {
+            await cashierCall("set_branch", { account_id: account.id, branch_id: branchSelect.value });
+            cashierMessage("تم تحديث فرع الكاشير.");
+            await loadCashierAccounts();
+          } catch (error) {
+            cashierMessage(error.message, true);
+            saveBranch.disabled = false;
+          }
+        };
+        const toggle = document.createElement("button");
+        toggle.type = "button";
+        toggle.className = "secondary";
+        toggle.textContent = account.is_active ? "إيقاف الحساب" : "تفعيل الحساب";
+        toggle.style.width = "auto";
+        toggle.onclick = async () => {
+          toggle.disabled = true;
+          try {
+            await cashierCall("set_active", { account_id: account.id, active: !account.is_active });
+            cashierMessage("تم تحديث حالة حساب الكاشير.");
+            await loadCashierAccounts();
+          } catch (error) {
+            cashierMessage(error.message, true);
+            toggle.disabled = false;
+          }
+        };
+        const reset = document.createElement("button");
+        reset.type = "button";
+        reset.className = "secondary";
+        reset.textContent = "تغيير كلمة المرور";
+        reset.style.width = "auto";
+        reset.onclick = async () => {
+          const password = prompt("أدخل كلمة المرور الجديدة (8 أحرف على الأقل):");
+          if (password === null) return;
+          if (password.length < 8 || password.length > 72) return cashierMessage("كلمة المرور يجب أن تكون 8–72 حرفًا.", true);
+          if (!confirm("تأكيد تغيير كلمة مرور " + account.username + "؟")) return;
+          try {
+            await cashierCall("set_password", { account_id: account.id, password });
+            cashierMessage("تم تغيير كلمة مرور " + account.username + " بنجاح.");
+          } catch (error) {
+            cashierMessage(error.message, true);
+          }
+        };
+        actions.append(branchSelect, saveBranch, toggle, reset);
+        row.append(title, detail, actions);
+        list.appendChild(row);
+      });
+    } catch (error) {
+      list.textContent = error.message;
+      cashierMessage(error.message, true);
+    }
+  }
+
+  function populatePaymentSubscriptions() {
+    const select = $("paymentSubscription");
+    const restaurantId = $("paymentRestaurant").value;
+    const previous = select.value;
+    select.replaceChildren();
+    const none = document.createElement("option");
+    none.value = "";
+    none.textContent = "بدون ربط باشتراك محدد";
+    select.appendChild(none);
+    subscriptions.filter(sub => sub.restaurant_id === restaurantId).forEach(sub => {
+      const option = document.createElement("option");
+      option.value = sub.id;
+      option.textContent = sub.plan_name;
+      select.appendChild(option);
+    });
+    if ([...select.options].some(option => option.value === previous)) {
+      select.value = previous;
+    }
+  }
 
   $("subscriptionStart").value = new Date().toLocaleDateString("en-CA");
   $("paymentDate").value = new Date().toLocaleDateString("en-CA");
@@ -194,7 +404,7 @@
       showMessage("اسمح بفتح النوافذ المنبثقة لعرض الإيصال.", true);
       return;
     }
-    popup.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>body{font-family:Arial,sans-serif;color:#222;margin:32px;line-height:1.8}.sheet{max-width:700px;margin:auto;border:1px solid #ddd;border-radius:12px;padding:28px}h1{font-size:24px;color:#17212b}.muted{color:#666}.amount{font-size:26px;font-weight:bold;margin:20px 0}table{width:100%;border-collapse:collapse}td{padding:10px;border-bottom:1px solid #eee}td:first-child{color:#666;width:38%}.print{margin-top:24px;padding:12px 22px;background:#17212b;color:white;border:0;border-radius:8px;font-size:16px}@media print{.print{display:none}.sheet{border:0}}</style></head><body><div class="sheet"><h1>Pager</h1><h2>${title}</h2>${isPreview ? '<p style="padding:12px;background:#fff4d6;border:1px solid #e5c46b;border-radius:8px">هذه معاينة شكلية فقط، وليست دفعة حقيقية أو إثبات سداد.</p>' : ''}<p class="muted">رقم الإيصال: ${receiptNo}</p><div class="amount">${Number(payment.amount).toFixed(2)} ر.س</div><table><tr><td>المطعم</td><td>${escapeHtml(restaurant?.name || "—")}</td></tr><tr><td>الاشتراك</td><td>${escapeHtml(subscription?.plan_name || "غير مرتبط")}</td></tr><tr><td>تاريخ الدفع</td><td>${escapeHtml(payment.payment_date || "—")}</td></tr><tr><td>الحالة</td><td>${escapeHtml(statusNames[payment.status] || payment.status)}</td></tr><tr><td>طريقة الدفع</td><td>${escapeHtml(payment.payment_method || "—")}</td></tr><tr><td>رقم المرجع</td><td>${escapeHtml(payment.reference_number || "—")}</td></tr><tr><td>ملاحظات</td><td>${escapeHtml(payment.notes || "—")}</td></tr></table><p class="muted">هذا المستند سجل دفعة من منصة Pager، وليس فاتورة ضريبية.</p><button class="print" onclick="window.print()">طباعة / حفظ PDF</button></div></body></html>`);
+    popup.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>body{font-family:Arial,sans-serif;color:#222;margin:32px;line-height:1.8}.sheet{max-width:700px;margin:auto;border:1px solid #ddd;border-radius:12px;padding:28px}h1{font-size:24px;color:#17212b}.muted{color:#666}.amount{font-size:26px;font-weight:bold;margin:20px 0}table{width:100%;border-collapse:collapse}td{padding:10px;border-bottom:1px solid #eee}td:first-child{color:#666;width:38%}.print{margin-top:24px;padding:12px 22px;background:#17212b;color:white;border:0;border-radius:8px;font-size:16px}@media print{.print{display:none}.sheet{border:0}}</style></head><body><div class="sheet"><h1>رنين | Raneen</h1><h2>${title}</h2>${isPreview ? '<p style="padding:12px;background:#fff4d6;border:1px solid #e5c46b;border-radius:8px">هذه معاينة شكلية فقط، وليست دفعة حقيقية أو إثبات سداد.</p>' : ''}<p class="muted">رقم الإيصال: ${receiptNo}</p><div class="amount">${Number(payment.amount).toFixed(2)} ر.س</div><table><tr><td>المطعم</td><td>${escapeHtml(restaurant?.name || "—")}</td></tr><tr><td>الاشتراك</td><td>${escapeHtml(subscription?.plan_name || "غير مرتبط")}</td></tr><tr><td>تاريخ الدفع</td><td>${escapeHtml(payment.payment_date || "—")}</td></tr><tr><td>الحالة</td><td>${escapeHtml(statusNames[payment.status] || payment.status)}</td></tr><tr><td>طريقة الدفع</td><td>${escapeHtml(payment.payment_method || "—")}</td></tr><tr><td>رقم المرجع</td><td>${escapeHtml(payment.reference_number || "—")}</td></tr><tr><td>ملاحظات</td><td>${escapeHtml(payment.notes || "—")}</td></tr></table><p class="muted">هذا المستند سجل دفعة من منصة رنين | Raneen، وليس فاتورة ضريبية.</p><button class="print" onclick="window.print()">طباعة / حفظ PDF</button></div></body></html>`);
     popup.document.close();
   }
 
@@ -202,7 +412,7 @@
     showMessage("جاري تحميل البيانات...");
 
     const [r, b, s, p] = await Promise.all([
-      client.from("restaurants").select("id,name,slug,created_at").order("created_at", {ascending:false}),
+      client.from("restaurants").select("id,name,slug,system_mode,management_mode,created_at").order("created_at", {ascending:false}),
       client.from("branches").select("id,restaurant_id,name"),
       client.from("subscriptions").select("id,restaurant_id,plan_name,amount,status,starts_at,ends_at,created_at").order("created_at", {ascending:false}),
       client.from("subscription_payments").select("id,restaurant_id,subscription_id,amount,payment_date,payment_method,reference_number,notes,status,created_at").order("payment_date", {ascending:false})
@@ -215,9 +425,22 @@
     }
 
     restaurants = r.data || [];
+    subscriptions = s.data || [];
     $("restaurantCount").textContent = restaurants.length;
     $("branchCount").textContent = (b.data || []).length;
     $("subscriptionCount").textContent = (s.data || []).length;
+
+    cashierBranches = b.data || [];
+    const cashierRestaurantSelect = $("cashierRestaurant");
+    cashierRestaurantSelect.replaceChildren();
+    restaurants.forEach(item => {
+      const option = document.createElement("option");
+      option.value = item.id;
+      option.textContent = item.name;
+      cashierRestaurantSelect.appendChild(option);
+    });
+    populateCashierBranches();
+    await loadCashierAccounts();
 
     ["branchRestaurant", "subscriptionRestaurant", "ownerRestaurant", "paymentRestaurant"].forEach(id => {
       const select = $(id);
@@ -231,21 +454,7 @@
       });
     });
 
-    const paymentSubscription = $("paymentSubscription");
-    const selectedPaymentSubscription = paymentSubscription.value;
-    paymentSubscription.replaceChildren();
-    const noSubscription = document.createElement("option");
-    noSubscription.value = "";
-    noSubscription.textContent = "بدون ربط باشتراك محدد";
-    paymentSubscription.appendChild(noSubscription);
-    (s.data || []).forEach(sub => {
-      const restaurant = restaurants.find(item => item.id === sub.restaurant_id);
-      const option = document.createElement("option");
-      option.value = sub.id;
-      option.textContent = (restaurant?.name || "مطعم") + " — " + sub.plan_name;
-      paymentSubscription.appendChild(option);
-    });
-    if (selectedPaymentSubscription) paymentSubscription.value = selectedPaymentSubscription;
+    populatePaymentSubscriptions();
 
     const paymentsList = $("paymentsList");
     paymentsList.replaceChildren();
@@ -320,7 +529,7 @@
       editButton.dataset.id = sub.id;
       const renewButton = document.createElement("button");
       renewButton.type = "button";
-      renewButton.textContent = "تجديد شهر";
+      renewButton.textContent = "تجديد حسب الخطة";
       renewButton.dataset.subscriptionAction = "renew";
       renewButton.dataset.id = sub.id;
       actions.append(editButton, renewButton);
@@ -348,6 +557,50 @@
       const restaurantBranches = (b.data || []).filter(
         branch => branch.restaurant_id === item.id
       );
+      const modeLine = document.createElement("div");
+      modeLine.className = "help";
+      modeLine.style.marginTop = "8px";
+      modeLine.textContent = "النظام الحالي: " +
+        (item.system_mode === "cashier_only" ? "كاشير فقط" : "طلبات إلكترونية + كاشير");
+      div.appendChild(modeLine);
+
+      const modeSelect = document.createElement("select");
+      modeSelect.dataset.modeFor = item.id;
+      modeSelect.innerHTML =
+        '<option value="online_cashier">طلبات إلكترونية + كاشير</option>' +
+        '<option value="cashier_only">كاشير فقط</option>';
+      modeSelect.value = item.system_mode || "online_cashier";
+      div.appendChild(modeSelect);
+
+      const saveMode = document.createElement("button");
+      saveMode.type = "button";
+      saveMode.className = "secondary";
+      saveMode.dataset.saveMode = item.id;
+      saveMode.textContent = "حفظ نوع النظام";
+      div.appendChild(saveMode);
+
+      const managementLine = document.createElement("div");
+      managementLine.className = "help";
+      managementLine.style.marginTop = "10px";
+      managementLine.textContent = "نوع الإدارة الحالي: " +
+        (item.management_mode === "managed_by_raneen" ? "إدارة كاملة بواسطة رنين" : "إدارة ذاتية بواسطة المالك");
+      div.appendChild(managementLine);
+
+      const managementSelect = document.createElement("select");
+      managementSelect.dataset.managementFor = item.id;
+      managementSelect.innerHTML =
+        '<option value="self_service">إدارة ذاتية بواسطة المالك</option>' +
+        '<option value="managed_by_raneen">إدارة كاملة بواسطة رنين</option>';
+      managementSelect.value = item.management_mode || "self_service";
+      div.appendChild(managementSelect);
+
+      const saveManagement = document.createElement("button");
+      saveManagement.type = "button";
+      saveManagement.className = "secondary";
+      saveManagement.dataset.saveManagement = item.id;
+      saveManagement.textContent = "حفظ نوع الإدارة";
+      div.appendChild(saveManagement);
+
       const branchLine = document.createElement("div");
       branchLine.className = "help";
       branchLine.style.marginTop = "8px";
@@ -363,19 +616,54 @@
   }
 
   $("loginBtn").onclick = async () => {
+    const button = $("loginBtn");
+    button.disabled = true;
     $("loginMessage").textContent = "جاري تسجيل الدخول...";
 
-    const { error } = await client.auth.signInWithPassword({
-      email: $("email").value.trim(),
-      password: $("password").value
-    });
+    try {
+      const { error } = await client.auth.signInWithPassword({
+        email: $("email").value.trim(),
+        password: $("password").value
+      });
 
-    if (error) {
-      $("loginMessage").textContent = error.message;
-      return;
+      if (error) {
+        $("loginMessage").textContent = error.message;
+        return;
+      }
+
+      await verifyAdmin();
+    } catch (error) {
+      $("loginMessage").textContent = "تعذر إكمال تسجيل الدخول: " + (error?.message || "خطأ غير معروف");
+    } finally {
+      button.disabled = false;
     }
+  };
 
-    await verifyAdmin();
+  $("cashierRestaurant").addEventListener("change", async () => {
+    populateCashierBranches();
+    await loadCashierAccounts();
+  });
+
+  $("createCashierBtn").onclick = async () => {
+    const username = $("newCashierUsername").value.trim().toLowerCase();
+    const password = $("newCashierPassword").value;
+    const branch_id = $("cashierBranch").value;
+    if (!branch_id) return cashierMessage("اختر فرعًا قبل إنشاء الحساب.", true);
+    if (!/^[a-z0-9._-]{3,24}$/.test(username)) return cashierMessage("اسم المستخدم 3–24 حرفًا إنجليزيًا صغيرًا أو رقمًا أو (._-).", true);
+    if (password.length < 8 || password.length > 72) return cashierMessage("كلمة المرور يجب أن تكون 8–72 حرفًا.", true);
+    const button = $("createCashierBtn");
+    button.disabled = true;
+    try {
+      await cashierCall("create", { username, password, branch_id });
+      $("newCashierUsername").value = "";
+      $("newCashierPassword").value = "";
+      cashierMessage("تم إنشاء حساب الكاشير وربطه بالفرع.");
+      await loadCashierAccounts();
+    } catch (error) {
+      cashierMessage(error.message, true);
+    } finally {
+      button.disabled = false;
+    }
   };
 
   $("logoutBtn").onclick = async () => {
@@ -384,6 +672,7 @@
   };
 
   $("refreshBtn").onclick = loadData;
+  $("paymentRestaurant").addEventListener("change", populatePaymentSubscriptions);
 
   $("addRestaurantBtn").onclick = async () => {
     const name = $("restaurantName").value.trim();
@@ -394,11 +683,40 @@
       return;
     }
 
-    const { error } = await client.from("restaurants").insert({name, slug});
+    const system_mode = $("restaurantMode").value || "online_cashier";
+    const management_mode = $("managementMode").value || "self_service";
+    const { error } = await client.from("restaurants").insert({name, slug, system_mode, management_mode});
     if (error) return showMessage(error.message, true);
 
     $("restaurantName").value = "";
     $("restaurantSlug").value = "";
+    await loadData();
+  };
+
+  $("restaurantsList").onclick = async event => {
+    const button = event.target.closest("[data-save-mode], [data-save-management]");
+    if (!button) return;
+    const restaurantId = button.dataset.saveMode || button.dataset.saveManagement;
+    const isManagement = button.hasAttribute("data-save-management");
+    const select = $("restaurantsList").querySelector(
+      isManagement
+        ? '[data-management-for="' + restaurantId + '"]'
+        : '[data-mode-for="' + restaurantId + '"]'
+    );
+    if (!select) return;
+    button.disabled = true;
+    const update = isManagement
+      ? {management_mode: select.value}
+      : {system_mode: select.value};
+    const { error } = await client.from("restaurants")
+      .update(update)
+      .eq("id", restaurantId);
+    button.disabled = false;
+    if (error) return showMessage(
+      (isManagement ? "تعذر حفظ نوع الإدارة: " : "تعذر حفظ نوع النظام: ") + error.message,
+      true
+    );
+    showMessage(isManagement ? "تم تحديث نوع إدارة المطعم." : "تم تحديث نوع نظام المطعم.");
     await loadData();
   };
 
@@ -423,6 +741,7 @@
     const email = $("ownerEmail").value.trim();
 
     $("ownerMessage").textContent = "";
+    $("ownerInviteLink").replaceChildren();
 
     if (!restaurant_id || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       $("ownerMessage").textContent = "اختر مطعمًا وأدخل بريدًا إلكترونيًا صحيحًا.";
@@ -439,7 +758,7 @@
 
     const button = $("addOwnerBtn");
     button.disabled = true;
-    button.textContent = "جاري إرسال الدعوة...";
+    button.textContent = "جاري إنشاء الرابط...";
 
     try {
       const response = await fetch(
@@ -458,22 +777,74 @@
       const result = await response.json().catch(() => ({}));
 
       if (!response.ok) {
+        const detail = [
+          result.error || result.message || "تعذر إنشاء المالك",
+          result.details ? "التفاصيل: " + result.details : "",
+          result.code ? "رمز الخطأ: " + result.code : "",
+          result.restaurant_id ? "معرّف المطعم: " + result.restaurant_id : "",
+          "HTTP " + response.status
+        ].filter(Boolean).join(" — ");
+        $("ownerMessage").textContent = detail;
+        return;
+      }
+
+      if (result.linked_existing_account) {
         $("ownerMessage").textContent =
-          result.error || result.message ||
-          `تعذر إنشاء المالك. رمز الاستجابة: ${response.status}`;
+          "تم ربط حساب المالك الموجود بالمطعم بنجاح. يمكنه الآن اختيار المطعم من لوحة المالك.";
+        $("ownerEmail").value = "";
+        return;
+      }
+
+      if (!result.invite_url) {
+        $("ownerMessage").textContent = "تم إنشاء الربط لكن لم يصل رابط الدعوة من الخادم.";
         return;
       }
 
       $("ownerMessage").textContent =
-        "تم إنشاء ربط المالك بنجاح وإرسال الدعوة إلى البريد الإلكتروني.";
+        "تم إنشاء رابط دعوة المالك. انسخه وأرسله له مباشرة.";
 
+      const linkBox = document.createElement("div");
+      linkBox.className = "panel";
+      linkBox.style.marginTop = "10px";
+
+      const linkInput = document.createElement("input");
+      linkInput.type = "url";
+      linkInput.readOnly = true;
+      linkInput.value = result.invite_url;
+      linkInput.setAttribute("aria-label", "رابط دعوة المالك");
+
+      const copyButton = document.createElement("button");
+      copyButton.type = "button";
+      copyButton.className = "secondary";
+      copyButton.textContent = "نسخ رابط الدعوة";
+      copyButton.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(result.invite_url);
+          $("ownerMessage").textContent = "تم نسخ الرابط. أرسله للمالك مباشرة.";
+        } catch {
+          linkInput.focus();
+          linkInput.select();
+          $("ownerMessage").textContent = "حدد الرابط وانسخه يدويًا.";
+        }
+      };
+
+      const openLink = document.createElement("a");
+      openLink.href = result.invite_url;
+      openLink.target = "_blank";
+      openLink.rel = "noopener noreferrer";
+      openLink.textContent = "فتح رابط الدعوة";
+      openLink.style.display = "block";
+      openLink.style.marginTop = "8px";
+
+      linkBox.append(linkInput, copyButton, openLink);
+      $("ownerInviteLink").appendChild(linkBox);
       $("ownerEmail").value = "";
     } catch (error) {
       $("ownerMessage").textContent =
         "تعذر الاتصال بالدالة: " + error.message;
     } finally {
       button.disabled = false;
-      button.textContent = "إرسال دعوة المالك";
+      button.textContent = "إنشاء رابط دعوة المالك";
     }
   };
 
@@ -501,7 +872,22 @@
       if (amountText === null) return;
       const startText = prompt("تاريخ البداية (YYYY-MM-DD):", toDateInput(sub.starts_at));
       if (startText === null) return;
-      const endText = prompt("تاريخ النهاية (YYYY-MM-DD)، اتركه فارغًا بلا نهاية:", toDateInput(sub.ends_at));
+      const planChanged = plan_name.trim() !== sub.plan_name;
+      const suggestedEnd = (() => {
+        const start = new Date(startText + "T12:00:00");
+        if (!Number.isFinite(start.getTime()) || !planChanged) return toDateInput(sub.ends_at);
+        const normalizedPlan = plan_name.trim().toLowerCase();
+        if (normalizedPlan.includes("سنوي") || normalizedPlan.includes("annual") || normalizedPlan.includes("year")) {
+          start.setFullYear(start.getFullYear() + 1);
+          return [start.getFullYear(), String(start.getMonth()+1).padStart(2,"0"), String(start.getDate()).padStart(2,"0")].join("-");
+        }
+        if (normalizedPlan.includes("شهري") || normalizedPlan.includes("monthly") || normalizedPlan.includes("month")) {
+          start.setMonth(start.getMonth() + 1);
+          return [start.getFullYear(), String(start.getMonth()+1).padStart(2,"0"), String(start.getDate()).padStart(2,"0")].join("-");
+        }
+        return toDateInput(sub.ends_at);
+      })();
+      const endText = prompt("تاريخ النهاية (YYYY-MM-DD)، اتركه فارغًا بلا نهاية:", suggestedEnd);
       if (endText === null) return;
       const status = prompt("الحالة: active أو trial أو expired أو cancelled", sub.status);
       if (status === null) return;
@@ -528,18 +914,31 @@
     }
 
     if (action === "renew") {
-      if (!confirm("تأكيد تجديد اشتراك " + sub.plan_name + " لمدة شهر؟")) return;
-      const currentEnd = sub.ends_at ? new Date(sub.ends_at) : new Date();
-      const start = currentEnd > new Date() ? currentEnd : new Date();
+      const normalizedPlan = String(sub.plan_name || "").trim().toLowerCase();
+      const isAnnual = normalizedPlan.includes("سنوي") ||
+        normalizedPlan.includes("annual") || normalizedPlan.includes("year");
+      const durationLabel = isAnnual ? "سنة" : "شهر";
+      if (!confirm("تأكيد تجديد اشتراك " + sub.plan_name + " لمدة " + durationLabel + "؟")) return;
+
+      const now = new Date();
+      const currentEnd = sub.ends_at ? new Date(sub.ends_at) : now;
+      const start = currentEnd > now ? currentEnd : now;
       const end = new Date(start);
-      end.setMonth(end.getMonth() + 1);
+      const day = end.getDate();
+      end.setDate(1);
+      if (isAnnual) end.setFullYear(end.getFullYear() + 1);
+      else end.setMonth(end.getMonth() + 1);
+      const lastDay = new Date(end.getFullYear(), end.getMonth() + 1, 0).getDate();
+      end.setDate(Math.min(day, lastDay));
+      end.setHours(23, 59, 59, 999);
+
       const { error } = await client.from("subscriptions").update({
         status: "active",
         starts_at: start.toISOString(),
         ends_at: end.toISOString()
       }).eq("id", id);
       if (error) return showMessage(error.message, true);
-      showMessage("تم تجديد الاشتراك لمدة شهر.");
+      showMessage("تم تجديد الاشتراك لمدة " + durationLabel + ".");
       await loadData();
     }
   };

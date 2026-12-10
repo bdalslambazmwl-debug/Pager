@@ -82,8 +82,8 @@ select{border:1px solid #e5d5c7;border-radius:15px;padding:14px 15px;background:
 <body>
 <main>
 <section class="hero"><small>أهلاً وسهلاً بكم</small><h1 id="restaurant">قائمة المطعم</h1><p>اختر طلبك وسنجهزه لك بكل عناية</p></section>
-<label for="branch">اختر الفرع</label><select id="branch" disabled></select>
-<div class="menu-tools">
+<label id="branchLabel" for="branch">اختر الفرع</label><select id="branch" disabled></select>
+<div class="menu-tools" id="menuTools">
   <div class="search-wrap"><input id="menuSearch" type="search" placeholder="ابحث عن صنفك المفضل..." autocomplete="off" aria-label="البحث في القائمة"></div>
   <div id="categoryFilters" class="category-filters" aria-label="تصنيفات القائمة"></div>
   <div id="resultCount" class="result-count"></div>
@@ -134,7 +134,14 @@ $('send').onclick=async()=>{
 };
 async function init(){
  if(!slug){$('menu').innerHTML='<p class="empty">رابط المطعم غير مكتمل. أضف slug إلى الرابط.</p>';return}
- try{data=await rpc('public_menu_by_slug',{p_slug:slug});if(!data?.restaurant)throw new Error('لم نعثر على هذا المطعم');if(!(data.branches||[]).length)throw new Error('لا يوجد فرع متاح لهذا المطعم');renderMenu();renderCart()}
+ try{data=await rpc('public_menu_by_slug',{p_slug:slug});if(!data?.restaurant)throw new Error('لم نعثر على هذا المطعم');
+   if(data.system_mode==='cashier_only'){
+     $('restaurant').textContent=data.restaurant.name;
+     $('branchLabel').hidden=true;$('branch').hidden=true;$('menuTools').hidden=true;$('cart').hidden=true;
+     $('menu').innerHTML='<p class="empty">هذا المطعم يستقبل الطلبات من الكاشير فقط. يرجى مراجعة الكاشير للحصول على رمز متابعة الطلب.</p>';
+     return;
+   }
+   if(!(data.branches||[]).length)throw new Error('لا يوجد فرع متاح لهذا المطعم');renderMenu();renderCart()}
  catch(e){$('menu').innerHTML='<p class="empty">تعذر تحميل القائمة. قد يحتاج النظام إلى تفعيل تحديث قاعدة البيانات أولاً.<br>'+esc(e.message)+'</p>'}
 }
 init();
