@@ -162,6 +162,40 @@ select
         where o.branch_id is not null
           and b.id is null
       ),
+    'active_cashier_accounts_without_matching_staff',
+      (
+        select count(*)
+        from public.cashier_accounts ca
+        left join public.staff s
+          on s.user_id = ca.user_id
+         and s.restaurant_id = ca.restaurant_id
+         and s.branch_id = ca.branch_id
+         and s.role = 'cashier'
+        where ca.is_active = true
+          and s.user_id is null
+      ),
+    'inactive_cashier_accounts_still_linked_in_staff',
+      (
+        select count(*)
+        from public.cashier_accounts ca
+        join public.staff s
+          on s.user_id = ca.user_id
+         and s.restaurant_id = ca.restaurant_id
+         and s.role = 'cashier'
+        where ca.is_active = false
+      ),
+    'staff_cashiers_without_active_account',
+      (
+        select count(*)
+        from public.staff s
+        left join public.cashier_accounts ca
+          on ca.user_id = s.user_id
+         and ca.restaurant_id = s.restaurant_id
+         and ca.branch_id = s.branch_id
+         and ca.is_active = true
+        where s.role = 'cashier'
+          and ca.user_id is null
+      ),
     'authenticated_can_select_cashier_accounts',
       has_table_privilege('authenticated', 'public.cashier_accounts', 'SELECT'),
     'anon_can_select_cashier_accounts',
