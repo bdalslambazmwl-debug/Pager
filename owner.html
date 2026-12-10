@@ -1,0 +1,1539 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>لوحة مالك المطعم - رنين | Raneen</title>
+<style>
+:root{color-scheme:light;--ink:#18212f;--muted:#687386;--gold:#c49a52;--gold-dark:#9d7434;--line:#e8e3da;--surface:#fff;--soft:#f7f5f1}
+*{box-sizing:border-box}
+body{margin:0;padding:22px 14px 40px;background:radial-gradient(ellipse at top right,#f1e8d8 0,transparent 42%),linear-gradient(145deg,#f5f6f8,#eeeff2);font-family:Arial,"Noto Sans Arabic",sans-serif;color:var(--ink);line-height:1.6}
+.card{width:100%;max-width:760px;margin:18px auto;background:var(--surface);padding:clamp(18px,4vw,34px);border:1px solid #fff;border-radius:24px;box-shadow:0 18px 55px #1d293914,0 3px 12px #1d293908;overflow:hidden}
+.card:before{content:"R A N E E N  ·  RESTAURANT MANAGEMENT";display:block;text-align:center;color:var(--gold-dark);font-size:11px;font-weight:700;letter-spacing:2px;margin:0 0 12px}
+h2{text-align:center;font-size:clamp(23px,5vw,30px);margin:0 0 8px;color:var(--ink);letter-spacing:-.5px}
+#description{text-align:center;margin:0 auto 18px;color:var(--muted);font-size:14px}
+#message{padding:10px 13px;border-radius:12px;background:var(--soft);font-size:13px;text-align:center;min-height:4px}
+h3{margin:27px 0 13px;padding:0 12px 10px;border-bottom:1px solid var(--line);border-right:3px solid var(--gold);font-size:18px;color:var(--ink)}
+input,select,textarea,button{width:100%;padding:13px 14px;margin-top:9px;border-radius:12px;font-size:15px;font-family:inherit}
+input,select,textarea{border:1px solid #e2e4e8;background:#fff;color:var(--ink);outline:none;transition:border-color .2s,box-shadow .2s}
+input:focus,select:focus,textarea:focus{border-color:var(--gold);box-shadow:0 0 0 3px #c49a5222}
+input[type=file]{padding:10px;background:var(--soft);font-size:13px}
+label{display:block;margin-top:12px;color:var(--muted);font-size:13px;font-weight:700}
+textarea{min-height:82px;resize:vertical}
+button{border:1px solid transparent;background:var(--ink);color:white;cursor:pointer;font-weight:700;transition:transform .15s,filter .15s,box-shadow .15s;box-shadow:0 3px 8px #18212f12}
+button:hover{filter:brightness(1.08);box-shadow:0 5px 13px #18212f20}
+button:active{transform:translateY(1px)}
+button:disabled{opacity:.5;cursor:not-allowed}
+button.green{background:linear-gradient(135deg,#247b55,#17613f)}
+button.red{background:#a9322a}
+button.secondary{background:#f0eee9;color:#4e5663;border-color:#e5e0d7;box-shadow:none}
+[hidden]{display:none!important}
+#dashboard>h3:first-child{margin-top:22px}
+#restaurantSelect{font-weight:700;background:#fbfaf7;border-color:#e6dccb}
+#categoryForm,#itemForm{padding:16px;background:#fbfaf7;border:1px solid #eee8dd;border-radius:17px}
+.restaurant,.item,.category{padding:16px;margin-top:12px;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 4px 14px #18212f08}
+.category strong,.item strong{display:block;font-size:16px;color:var(--ink)}
+.item img{display:block;width:100%;max-width:260px;max-height:190px;object-fit:cover;border-radius:13px;margin:12px 0;border:1px solid var(--line)}
+.item p,.category p{margin:8px 0;color:var(--muted);font-size:14px}
+.item small{display:inline-block;color:var(--gold-dark);background:#f8f2e8;padding:5px 9px;border-radius:20px;font-size:12px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.actions button{flex:1;min-width:110px;margin-top:0;padding:11px 10px;font-size:13px}
+hr{border:0;border-top:1px solid var(--line);margin:25px 0}
+#logoutButton{margin-top:12px}
+@media(max-width:480px){body{padding:10px 9px 28px}.card{margin:8px auto;padding:17px 14px;border-radius:19px}.card:before{font-size:10px;letter-spacing:1.5px}h3{font-size:17px;margin-top:23px}.actions button{min-width:100%}.item,.category{padding:13px}}
+
+/* Premium owner dashboard */
+body{background:#f3f4f6;padding:18px 12px 42px}
+.card{max-width:1040px;padding:0 0 28px;border:0;border-radius:26px;overflow:hidden;box-shadow:0 18px 60px #15223812}
+.card:before{display:none}
+h2{padding:34px 28px 22px;margin:0;text-align:right;color:#fff;background:linear-gradient(120deg,#17243a,#263b59 68%,#9c7844);font-size:28px}
+#description{margin:0;padding:12px 28px 18px;background:#fff;text-align:right}
+#message{margin:0 24px;padding:10px 14px}
+#dashboard{padding:0 26px}
+#dashboard>h3{margin:28px 0 14px;border:0;border-right:4px solid #b58b4c;padding:2px 12px 2px 0;font-size:20px}
+#restaurantSelect{max-width:440px;padding:14px 16px;border-radius:14px}
+#categoryForm,#itemForm{background:#fff;border:1px solid #e8eaf0;border-radius:18px;padding:18px}
+input,select,textarea{border-radius:12px;padding:13px 14px}
+button{border-radius:12px;padding:13px 16px}
+.items-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:18px;margin-top:14px}
+.product-card{padding:0;margin:0;overflow:hidden;border:1px solid #e8eaf0;border-radius:19px;box-shadow:0 7px 24px #18212f0b;transition:transform .18s,box-shadow .18s}
+.product-card:hover{transform:translateY(-3px);box-shadow:0 13px 30px #18212f15}
+.product-media{height:190px;position:relative;background:#f0eee9;overflow:hidden}
+.product-media img{width:100%;height:100%;max-width:none;max-height:none;object-fit:cover;display:block;margin:0;border:0;border-radius:0}
+.image-placeholder{height:100%;display:grid;place-items:center;color:#a1a7b1;font-size:14px;background:linear-gradient(135deg,#f3f1ed,#e8e5df)}
+.availability{position:absolute;top:12px;right:12px;border-radius:30px;padding:6px 11px;font-size:12px;font-weight:700;box-shadow:0 2px 8px #00000012}
+.available{background:#e6f5ed;color:#18794e}
+.unavailable{background:#fff0ed;color:#b42318}
+.product-details{padding:16px}
+.product-title{font-size:18px;line-height:1.4;display:block;margin-bottom:7px}
+.product-price{font-size:18px;font-weight:800;color:#9a7138;margin-bottom:9px}
+.product-description{font-size:13px;color:#697386;margin:0 0 10px;line-height:1.6;min-height:20px}
+.product-category{display:inline-block;background:#f4f1eb;color:#766044;border-radius:20px;padding:5px 10px;font-size:12px}
+.product-actions{display:flex;gap:8px;margin-top:15px}
+.product-actions button{min-width:0;flex:1;padding:10px 8px;font-size:13px;margin:0}
+.category{background:#fff;border-color:#e8eaf0;border-radius:16px;padding:16px}
+.category .actions button{margin:0}
+.empty-state{grid-column:1/-1;padding:28px;text-align:center;border:1px dashed #d7dbe2;border-radius:16px;color:#778091;background:#fafbfc}
+hr{border-color:#eceef2;margin:24px 0}
+#logoutButton{max-width:220px}
+@media(max-width:600px){
+ body{padding:8px 7px 28px}
+ .card{margin:0;border-radius:19px}
+ h2{padding:25px 18px 17px;font-size:23px}
+ #description{padding:10px 18px 15px}
+ #message{margin:0 12px}
+ #dashboard{padding:0 13px}
+ #dashboard>h3{font-size:18px;margin-top:24px}
+ .items-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .product-media{height:138px}
+ .product-details{padding:11px}
+ .product-title{font-size:15px}
+ .product-price{font-size:15px}
+ .product-description{font-size:12px}
+ .product-actions{flex-direction:column;gap:6px}
+ .product-actions button{width:100%;font-size:12px}
+}
+@media(max-width:360px){.items-grid{grid-template-columns:1fr}.product-media{height:180px}}
+
+/* Signature premium refresh */
+:root{--ink:#172338;--muted:#778194;--gold:#c49a52;--gold-dark:#8d672f;--line:#e9e5dc;--surface:#fff;--soft:#f8f7f3}
+html{scroll-behavior:smooth}
+body{min-height:100vh;background:radial-gradient(circle at 8% 8%,#e9e2d4 0,transparent 28%),radial-gradient(circle at 92% 34%,#e5ebf1 0,transparent 30%),#f3f5f8;padding:26px 14px 54px}
+.card{max-width:1120px;border-radius:30px;background:#fff;box-shadow:0 28px 90px #14243a18,0 4px 16px #14243a08;animation:page-enter .65s cubic-bezier(.2,.8,.2,1) both}
+h2{position:relative;isolation:isolate;overflow:hidden;padding:38px 34px 30px;background:linear-gradient(115deg,#111d30 0%,#203653 58%,#9c7844 100%);font-size:clamp(25px,4vw,34px);letter-spacing:-.6px}
+h2:before{content:"";position:absolute;z-index:-1;width:290px;height:290px;border:1px solid #ffffff25;border-radius:50%;left:-65px;top:-190px;box-shadow:0 0 0 24px #ffffff09,0 0 0 50px #ffffff07}
+h2:after{content:"إدارة القائمة والفروع";display:block;margin-top:7px;color:#f3e5cb;font-size:13px;font-weight:500;letter-spacing:.2px}
+#description{font-size:14px;color:#68758a;padding:15px 34px 18px}
+#message{margin:0 30px;border:1px solid #ece8df;background:linear-gradient(110deg,#fbfaf7,#f5f7fa);color:#43516a!important}
+#dashboard{padding:0 32px 10px}
+#dashboard>h3{display:flex;align-items:center;gap:10px;margin:34px 0 16px;font-size:19px;font-weight:800;color:#1b2a40;border:0;border-right:4px solid #bd9556;padding:3px 13px 3px 0}
+#dashboard>h3:after{content:"";height:1px;flex:1;background:linear-gradient(90deg,#e8e2d7,transparent);margin-right:8px}
+#restaurantSelect{max-width:520px;background:#fcfbf8;border:1px solid #e8dfd0;box-shadow:0 4px 14px #18212f06}
+#categoryForm,#itemForm{border:1px solid #e9e5dc;background:linear-gradient(145deg,#fff,#fbfaf7);box-shadow:0 8px 25px #17233808;padding:22px;border-radius:20px}
+label{color:#526078;font-weight:700}
+input,select,textarea{background:#fff;border-color:#e2e6ed;box-shadow:0 2px 5px #17233805}
+input:hover,select:hover,textarea:hover{border-color:#c9b58f}
+input[type=file]{background:#f8f7f3;border:1px dashed #cfc5b3}
+button{background:linear-gradient(135deg,#1c2d45,#304866);box-shadow:0 5px 14px #1b2c451f}
+button.green{background:linear-gradient(135deg,#247a59,#145b42);box-shadow:0 5px 14px #17674720}
+button.red{background:linear-gradient(135deg,#b7443c,#922f2a)}
+button.secondary{background:#f3f1ec;border:1px solid #e6e0d5;color:#4f5b6c}
+button:hover{transform:translateY(-2px);filter:brightness(1.04)}
+.category{border:1px solid #e9e5dc;border-radius:18px;box-shadow:0 6px 20px #17233808;transition:transform .2s,box-shadow .2s}
+.category:hover{transform:translateY(-2px);box-shadow:0 12px 28px #17233810}
+.items-grid{grid-template-columns:repeat(auto-fill,minmax(245px,1fr));gap:20px}
+.product-card{position:relative;background:#fff;border:1px solid #e9e7e1;border-radius:22px;box-shadow:0 9px 28px #15243a0c;animation:card-enter .45s ease both}
+.product-card:hover{transform:translateY(-6px);box-shadow:0 20px 42px #15243a18;border-color:#d9c9ab}
+.product-media{height:205px;background:linear-gradient(135deg,#f1eee8,#e7ebef)}
+.product-media:after{content:"";pointer-events:none;position:absolute;inset:45% 0 0;background:linear-gradient(transparent,#101b2c18)}
+.product-media img{transition:transform .55s cubic-bezier(.2,.8,.2,1)}
+.product-card:hover .product-media img{transform:scale(1.065)}
+.image-placeholder{font-size:13px;letter-spacing:.2px}
+.availability{z-index:1;top:13px;right:13px;padding:7px 12px;backdrop-filter:blur(8px)}
+.available{background:#e5f6ec;color:#176b46;border:1px solid #c8ead5}
+.unavailable{background:#fff0ed;color:#a9322a;border:1px solid #f4d4ce}
+.product-details{padding:17px 17px 18px}
+.product-title{font-size:18px;color:#1c2a40}
+.product-price{font-size:19px;color:#a47b3e;letter-spacing:.1px}
+.product-description{min-height:38px}
+.product-category{background:#f5f1e8;border:1px solid #ece2d0;color:#80633a}
+.product-actions{padding-top:13px;border-top:1px solid #f0eee9}
+.product-actions button{border-radius:11px}
+.empty-state{background:linear-gradient(135deg,#fbfaf7,#f5f7fa);border:1px dashed #d4c8b4;padding:38px 22px}
+hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,transparent);margin:30px 0}
+#logoutButton{margin-top:20px}
+@keyframes page-enter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@keyframes card-enter{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:650px){
+ body{padding:9px 7px 30px}
+ .card{border-radius:21px}
+ h2{padding:27px 19px 21px}
+ h2:after{font-size:12px}
+ #description{padding:12px 19px 15px}
+ #message{margin:0 12px}
+ #dashboard{padding:0 13px 8px}
+ #dashboard>h3{font-size:17px;margin:27px 0 13px}
+ #categoryForm,#itemForm{padding:15px;border-radius:16px}
+ .items-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+ .product-card{border-radius:16px}
+ .product-media{height:145px}
+ .product-details{padding:11px}
+ .product-title{font-size:14px}
+ .product-price{font-size:15px}
+ .product-description{font-size:11px;min-height:34px}
+ .product-category{font-size:10px;padding:4px 7px}
+ .product-actions{gap:6px}
+ .product-actions button{padding:9px 6px;font-size:11px}
+}
+@media(max-width:360px){.items-grid{grid-template-columns:1fr}.product-media{height:185px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+
+</style>
+</head>
+<body>
+<main class="card">
+<h2>لوحة مالك المطعم</h2>
+<p id="description">جارٍ التحقق من حسابك...</p>
+<p id="message"></p>
+
+<form id="loginForm" hidden>
+<input id="email" type="email" placeholder="البريد الإلكتروني" required>
+<input id="loginPassword" type="password" placeholder="كلمة المرور" required>
+<button id="loginButton">دخول</button>
+<button id="forgotPasswordButton" type="button" class="secondary">نسيت كلمة المرور؟</button>
+</form>
+
+<form id="passwordForm" hidden>
+<input id="password" type="password" placeholder="كلمة المرور الجديدة" minlength="8" required>
+<input id="confirmPassword" type="password" placeholder="تأكيد كلمة المرور" minlength="8" required>
+<button id="saveButton">حفظ كلمة المرور</button>
+</form>
+
+<button id="sendRecoveryButton" hidden>إرسال رابط تعيين كلمة المرور</button>
+
+<section id="dashboard" hidden>
+<div id="managedNotice" class="restaurant" hidden style="margin:18px 26px 0;border-color:#d9c9ab;background:#fbf8f1"><strong>هذا المطعم تحت إدارة رنين</strong><p>يمكنك متابعة التقارير والطلبات من هذه اللوحة. يتولى فريق رنين إعداد الفروع والكاشير والقائمة.</p></div>
+<h3>مطاعمي</h3>
+<select id="restaurantSelect"></select>
+
+<h3 id="cashierHeading">حسابات الكاشير</h3>
+<section class="restaurant" id="cashierManagementSection">
+  <p>إضافة وإيقاف حسابات الكاشير وتغيير كلمات المرور. الحد الأعلى كاشيران لكل فرع.</p>
+  <button id="manageCashiersButton" type="button" class="green">إدارة حسابات الكاشير</button>
+</section>
+
+<h3 id="branchHeading">إدارة الفروع</h3>
+<section class="restaurant" id="branchManagement">
+  <form id="branchForm">
+    <label for="branchName">اسم الفرع</label>
+    <input id="branchName" maxlength="100" placeholder="اكتب اسم الفرع الجديد" required>
+    <button id="branchSaveButton" class="green" type="submit">إضافة فرع</button>
+    <button id="branchCancelButton" class="secondary" type="button" hidden>إلغاء التعديل</button>
+  </form>
+  <div id="branches" aria-live="polite"></div>
+</section>
+
+<h3 id="googleReviewHeading">رابط تقييم المطعم على Google</h3>
+<section class="restaurant" id="googleReviewSection"><label for="googleReviewUrl">رابط صفحة التقييم الخاصة بمطعمك</label><input id="googleReviewUrl" type="url" inputmode="url" placeholder="https://..."><button id="saveGoogleReviewUrl" type="button" class="green">حفظ رابط التقييم</button></section>
+
+<hr>
+
+<h3 id="categoriesHeading">أقسام القائمة</h3>
+<form id="categoryForm">
+<input id="categoryName" placeholder="اسم القسم الجديد" required>
+<button class="green">إضافة قسم</button>
+</form>
+<div id="categories"></div>
+
+<hr>
+
+<h3 id="addItemHeading">إضافة صنف جديد</h3>
+<form id="itemForm">
+<input id="itemName" placeholder="اسم الصنف" required>
+<textarea id="itemDescription" placeholder="وصف الصنف (اختياري)"></textarea>
+<input id="itemPrice" type="number" min="0" step="0.01" placeholder="السعر" required>
+<label for="itemImageFile">صورة الصنف (اختياري)</label>
+<input id="itemImageFile" type="file">
+<input id="itemImage" type="hidden">
+<select id="itemCategory" required>
+<option value="">اختر القسم</option>
+</select>
+<button id="itemSaveButton" class="green">إضافة الصنف</button>
+<button id="cancelEditButton" class="secondary" type="button" hidden>إلغاء التعديل</button>
+</form>
+
+<h3 id="itemsHeading">أصناف القائمة</h3>
+<div id="items"></div>
+
+
+<hr>
+
+
+<hr>
+<h3>تقرير أداء الفروع</h3>
+<section class="restaurant" id="branchPerformanceReport">
+  <label for="reportStartDate">من تاريخ</label>
+  <input id="reportStartDate" type="date">
+  <label for="reportEndDate">إلى تاريخ</label>
+  <input id="reportEndDate" type="date">
+  <button id="loadBranchReportButton" type="button" class="green">عرض تقرير الفروع</button>
+  <button id="exportBranchReportButton" type="button" class="green" disabled>تصدير تقرير الفروع إلى Excel</button>
+  <div id="branchReportMessage" class="empty-state" style="margin-top:12px">اختر الفترة ثم اضغط عرض تقرير الفروع.</div>
+  <div id="branchReportResults"></div>
+</section>
+
+<hr>
+<h3>التقرير اليومي والشهري للمبيعات</h3>
+<section class="restaurant" id="salesPeriodReport">
+  <label for="salesPeriodType">نوع التقرير</label>
+  <select id="salesPeriodType">
+    <option value="daily">يومي</option>
+    <option value="monthly">شهري</option>
+  </select>
+  <label for="salesReportDate">تاريخ التقرير اليومي</label>
+  <input id="salesReportDate" type="date">
+  <label for="salesReportMonth">شهر التقرير</label>
+  <input id="salesReportMonth" type="month">
+  <label for="salesReportBranch">الفرع</label>
+  <select id="salesReportBranch"><option value="">جميع الفروع</option></select>
+  <button id="loadSalesPeriodReportButton" type="button" class="green">عرض التقرير</button>
+  <div id="salesPeriodReportMessage" class="empty-state" style="margin-top:12px">اختر نوع التقرير والفترة ثم اضغط عرض التقرير.</div>
+  <div id="salesPeriodReportResults"></div>
+</section>
+
+<hr>
+<h3>سجل الطلبات السابقة</h3>
+<label for="historyDate">تاريخ الطلبات</label>
+<input id="historyDate" type="date">
+<label for="historyBranchSelect">متابعة طلبات الفرع</label>
+<select id="historyBranchSelect"><option value="">كل الفروع</option></select>
+<button id="loadHistoryButton" type="button">عرض الطلبات</button>
+<input id="historySearch" type="search" placeholder="بحث برقم الفاتورة أو رقم الطلب اليومي" aria-label="بحث في سجل الطلبات">
+<button id="exportHistoryButton" type="button" class="green" disabled>تصدير سجل الطلبات إلى Excel</button>
+<div id="historyMessage" class="empty-state" style="margin-top:12px">اختر التاريخ ثم اضغط عرض الطلبات.</div>
+<div id="orderHistory"></div>
+
+<hr>
+<button id="logoutButton" class="red">تسجيل الخروج</button>
+</section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="./config.js"></script>
+<script>
+(() => {
+"use strict";
+
+const SUPABASE_URL = window.CFG?.url;
+const SUPABASE_KEY = window.CFG?.key;
+if (!SUPABASE_URL || !SUPABASE_KEY) {
+  alert("إعداد الاتصال بقاعدة البيانات غير مكتمل. تحقق من config.js");
+  return;
+}
+const OWNER_REDIRECT = location.origin + "/owner.html";
+
+const $ = id => document.getElementById(id);
+let client;
+let restaurants = [];
+let categories = [];
+let items = [];
+let selectedRestaurant = "";
+let editingItemId = null;
+let accountEmail = "";
+let historyRows = [];
+let branchReportExportRows = [];
+let historyBranchNames = new Map();
+let branches = [];
+let editingBranchId = null;
+
+async function loadBranches() {
+  const container = $("branches");
+  container.textContent = "جارٍ تحميل الفروع...";
+  const {data, error} = await client.from("branches")
+    .select("id,restaurant_id,name,created_at")
+    .eq("restaurant_id", selectedRestaurant)
+    .order("created_at");
+  if (error) {
+    container.textContent = "تعذر تحميل الفروع: " + error.message;
+    return;
+  }
+  branches = data || [];
+  renderBranches();
+  renderHistoryBranchSelect();
+  renderSalesReportBranchSelect();
+}
+
+function renderHistoryBranchSelect() {
+  const select = $("historyBranchSelect");
+  if (!select) return;
+  const previous = select.value;
+  select.replaceChildren();
+  const all = document.createElement("option");
+  all.value = "";
+  all.textContent = "كل الفروع";
+  select.appendChild(all);
+  branches.forEach(branch => {
+    const option = document.createElement("option");
+    option.value = branch.id;
+    option.textContent = branch.name;
+    select.appendChild(option);
+  });
+  select.value = branches.some(branch => branch.id === previous) ? previous : "";
+}
+
+function renderBranches() {
+  const container = $("branches");
+  container.replaceChildren();
+  if (!branches.length) {
+    container.textContent = "لا توجد فروع مسجلة لهذا المطعم.";
+    return;
+  }
+  branches.forEach(branch => {
+    const card = document.createElement("div");
+    card.className = "category";
+    const name = document.createElement("strong");
+    name.textContent = branch.name;
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "secondary";
+    edit.textContent = "تعديل الاسم";
+    edit.addEventListener("click", () => {
+      editingBranchId = branch.id;
+      $("branchName").value = branch.name;
+      $("branchSaveButton").textContent = "حفظ تعديل الفرع";
+      $("branchCancelButton").hidden = false;
+      $("branchName").focus();
+      $("branchForm").scrollIntoView({behavior:"smooth",block:"center"});
+    });
+    const actions = document.createElement("div");
+    actions.className = "actions";
+    actions.appendChild(edit);
+    card.append(name, actions);
+    container.appendChild(card);
+  });
+}
+
+function resetBranchForm() {
+  editingBranchId = null;
+  $("branchForm").reset();
+  $("branchSaveButton").textContent = "إضافة فرع";
+  $("branchCancelButton").hidden = true;
+}
+
+$("branchCancelButton").addEventListener("click", resetBranchForm);
+
+$("branchForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  const name = $("branchName").value.trim();
+  if (!name || !selectedRestaurant) return;
+  $("branchSaveButton").disabled = true;
+  let result;
+  if (editingBranchId) {
+    result = await client.from("branches")
+      .update({name})
+      .eq("id", editingBranchId)
+      .eq("restaurant_id", selectedRestaurant);
+  } else {
+    result = await client.from("branches").insert({
+      restaurant_id: selectedRestaurant,
+      name
+    });
+  }
+  $("branchSaveButton").disabled = false;
+  if (result.error) {
+    message("تعذر حفظ الفرع: " + result.error.message);
+    return;
+  }
+  const wasEditing = Boolean(editingBranchId);
+  resetBranchForm();
+  message(wasEditing ? "تم تعديل اسم الفرع." : "تمت إضافة الفرع بنجاح.", true);
+  await loadBranches();
+});
+
+function message(text, success=false) {
+  $("message").style.color = success ? "#16803c" : "#b42318";
+  $("message").textContent = text;
+}
+
+function showLogin() {
+  $("loginForm").hidden = false;
+  $("passwordForm").hidden = true;
+  $("sendRecoveryButton").hidden = true;
+  $("dashboard").hidden = true;
+  $("description").textContent = "سجل الدخول إلى حساب مالك المطعم.";
+}
+
+function showRecovery() {
+  $("loginForm").hidden = true;
+  $("passwordForm").hidden = false;
+  $("sendRecoveryButton").hidden = true;
+  $("dashboard").hidden = true;
+  $("description").textContent = "أنشئ كلمة مرور جديدة لحسابك.";
+  message("تم التحقق من رابط تعيين كلمة المرور.", true);
+}
+
+async function loadDashboard() {
+  $("loginForm").hidden = true;
+  $("passwordForm").hidden = true;
+  $("dashboard").hidden = false;
+  $("description").textContent = "جارٍ تحميل مطاعمك...";
+
+  const {data: idsData, error: idsError} =
+    await client.rpc("my_restaurants");
+
+  if (idsError) {
+    message("تعذر تحميل المطاعم: " + idsError.message);
+    return;
+  }
+
+  const linkedIds = (idsData || [])
+    .map(item => typeof item === "string" ? item : item.restaurant_id)
+    .filter(Boolean);
+
+  if (!linkedIds.length) {
+    $("description").textContent = "لا يوجد مطعم مرتبط بهذا الحساب.";
+    $("dashboard").hidden = true;
+    return;
+  }
+
+  const {data: currentUserData, error: currentUserError} = await client.auth.getUser();
+  if (currentUserError || !currentUserData?.user) {
+    $("dashboard").hidden = true;
+    message("تعذر التحقق من حساب المستخدم.");
+    return;
+  }
+
+  const {data: staffRows, error: staffError} = await client
+    .from("staff")
+    .select("restaurant_id,role")
+    .eq("user_id", currentUserData.user.id)
+    .in("restaurant_id", linkedIds);
+
+  if (staffError) {
+    $("dashboard").hidden = true;
+    message("تعذر التحقق من صلاحية المالك: " + staffError.message);
+    return;
+  }
+
+  const ids = (staffRows || [])
+    .filter(row => row.role === "owner" || row.role === "manager")
+    .map(row => row.restaurant_id);
+
+  if (!ids.length) {
+    $("dashboard").hidden = true;
+    $("description").textContent = "هذه اللوحة مخصصة للمالك أو المدير فقط.";
+    message("حساب الكاشير لا يملك صلاحية إدارة المطعم.");
+    return;
+  }
+
+  const {data, error} = await client
+    .from("restaurants")
+    .select("id,name,slug,google_review_url,management_mode")
+    .in("id", ids);
+
+  if (error) {
+    message("تعذر قراءة المطاعم: " + error.message);
+    return;
+  }
+
+  restaurants = data || [];
+  $("restaurantSelect").replaceChildren();
+
+  restaurants.forEach(restaurant => {
+    const option = document.createElement("option");
+    option.value = restaurant.id;
+    option.textContent = restaurant.name;
+    $("restaurantSelect").appendChild(option);
+  });
+
+  selectedRestaurant = restaurants[0].id;
+  $("restaurantSelect").value = selectedRestaurant;
+  $("googleReviewUrl").value = restaurants[0].google_review_url || "";
+  applyManagementModeUI(restaurants[0]);
+
+  $("description").textContent = "تم تسجيل الدخول بنجاح.";
+  await loadBranches();
+  await loadMenu();
+}
+
+function applyManagementModeUI(restaurant) {
+  const managed = restaurant?.management_mode === "managed_by_raneen";
+  // إدارة حسابات الكاشير أصبحت حصرية للوحة إدارة منصة رنين.
+  ["cashierHeading", "cashierManagementSection"].forEach(id => {
+    const el = $(id);
+    if (el) el.hidden = true;
+  });
+  const ownerSections = [
+    "branchHeading", "branchManagement",
+    "googleReviewHeading", "googleReviewSection",
+    "categoriesHeading", "categoryForm", "categories",
+    "addItemHeading", "itemForm", "itemsHeading", "items"
+  ];
+  ownerSections.forEach(id => { const el = $(id); if (el) el.hidden = managed; });
+  $("managedNotice").hidden = !managed;
+  $("description").textContent = managed
+    ? "لوحة متابعة المطعم — إدارة الإعدادات تتم بواسطة فريق رنين."
+    : "تم تسجيل الدخول بنجاح. يمكنك إدارة إعدادات مطعمك ومتابعة أدائه.";
+}
+
+function riyadhDateString() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Riyadh", year: "numeric", month: "2-digit", day: "2-digit"
+  }).format(new Date());
+}
+
+async function loadBranchPerformanceReport() {
+  const start = $("reportStartDate").value;
+  const end = $("reportEndDate").value;
+  const messageBox = $("branchReportMessage");
+  const results = $("branchReportResults");
+  results.replaceChildren();
+  branchReportExportRows = [];
+  $("exportBranchReportButton").disabled = true;
+  if (!start || !end) {
+    messageBox.textContent = "اختر تاريخ البداية والنهاية.";
+    return;
+  }
+  if (start > end) {
+    messageBox.textContent = "تاريخ البداية يجب أن يكون قبل تاريخ النهاية أو مساويًا له.";
+    return;
+  }
+  messageBox.textContent = "جارٍ إعداد التقرير...";
+  const {data: branchRows, error: branchError} = await client
+    .from("branches")
+    .select("id,name")
+    .eq("restaurant_id", selectedRestaurant)
+    .order("created_at");
+  if (branchError) {
+    messageBox.textContent = "تعذر تحميل الفروع: " + branchError.message;
+    return;
+  }
+  if (!branchRows || !branchRows.length) {
+    messageBox.textContent = "لا توجد فروع لهذا المطعم.";
+    return;
+  }
+  const ids = branchRows.map(branch => branch.id);
+  const {data: orders, error} = await client
+    .from("orders")
+    .select("branch_id,status,total_amount")
+    .in("branch_id", ids)
+    .gte("order_day", start)
+    .lte("order_day", end);
+  if (error) {
+    messageBox.textContent = "تعذر تحميل بيانات التقرير: " + error.message;
+    return;
+  }
+  const totals = new Map(branchRows.map(branch => [branch.id, {
+    count: 0, collected: 0, cancelled: 0, sales: 0
+  }]));
+  (orders || []).forEach(order => {
+    const item = totals.get(order.branch_id);
+    if (!item) return;
+    item.count++;
+    if (order.status === "collected") {
+      item.collected++;
+      item.sales += Number(order.total_amount || 0);
+    }
+    if (order.status === "cancelled") item.cancelled++;
+  });
+  const restaurantTotal = {count:0,collected:0,cancelled:0,sales:0};
+  totals.forEach(data => {
+    restaurantTotal.count += data.count;
+    restaurantTotal.collected += data.collected;
+    restaurantTotal.cancelled += data.cancelled;
+    restaurantTotal.sales += data.sales;
+  });
+  const summaryCard = document.createElement("article");
+  summaryCard.className = "category";
+  const summaryTitle = document.createElement("strong");
+  summaryTitle.textContent = "ملخص إجمالي المطعم — جميع الفروع";
+  const summaryCount = document.createElement("p");
+  summaryCount.textContent = "إجمالي الطلبات: " + restaurantTotal.count;
+  const summaryCollected = document.createElement("p");
+  summaryCollected.textContent = "الطلبات المستلمة: " + restaurantTotal.collected;
+  const summaryCancelled = document.createElement("p");
+  summaryCancelled.textContent = "الطلبات الملغاة: " + restaurantTotal.cancelled;
+  const summarySales = document.createElement("p");
+  summarySales.textContent = "إجمالي المبيعات المستلمة: " + restaurantTotal.sales.toFixed(2) + " ر.س";
+  summaryCard.append(summaryTitle,summaryCount,summaryCollected,summaryCancelled,summarySales);
+  results.appendChild(summaryCard);
+
+  const comparisonCard = document.createElement("article");
+  comparisonCard.className = "category";
+  const comparisonTitle = document.createElement("strong");
+  comparisonTitle.textContent = "مقارنة مبيعات الفروع";
+  comparisonCard.appendChild(comparisonTitle);
+  const chartTitle = document.createElement("p");
+  chartTitle.textContent = "رسم بياني للمبيعات المستلمة";
+  chartTitle.style.marginTop = "14px";
+  comparisonCard.appendChild(chartTitle);
+  const rankedBranches = branchRows
+    .map(branch => ({name: branch.name, sales: totals.get(branch.id).sales}))
+    .sort((a, b) => b.sales - a.sales);
+  if (rankedBranches.length) {
+    const chart = document.createElement("div");
+    chart.setAttribute("role", "img");
+    chart.setAttribute("aria-label", "رسم بياني يقارن المبيعات المستلمة بين الفروع");
+    chart.style.display = "grid";
+    chart.style.gap = "12px";
+    chart.style.margin = "12px 0 18px";
+    const maxSales = Math.max(...rankedBranches.map(branch => branch.sales), 0);
+    rankedBranches.forEach(branch => {
+      const row = document.createElement("div");
+      row.style.display = "grid";
+      row.style.gridTemplateColumns = "minmax(75px, 30%) 1fr auto";
+      row.style.alignItems = "center";
+      row.style.gap = "8px";
+      const name = document.createElement("span");
+      name.textContent = branch.name;
+      name.style.fontSize = "13px";
+      const track = document.createElement("div");
+      track.style.height = "16px";
+      track.style.background = "var(--border-color, #e5e7eb)";
+      track.style.borderRadius = "8px";
+      track.style.overflow = "hidden";
+      const bar = document.createElement("div");
+      bar.style.height = "100%";
+      bar.style.width = (maxSales > 0 ? (branch.sales / maxSales * 100) : 0) + "%";
+      bar.style.background = "#b58a45";
+      bar.style.borderRadius = "8px";
+      track.appendChild(bar);
+      const amount = document.createElement("span");
+      amount.textContent = branch.sales.toFixed(2) + " ر.س";
+      amount.style.fontSize = "12px";
+      amount.style.whiteSpace = "nowrap";
+      row.append(name, track, amount);
+      chart.appendChild(row);
+    });
+    comparisonCard.appendChild(chart);
+    const topBranch = rankedBranches[0];
+    const topLine = document.createElement("p");
+    topLine.textContent = topBranch.sales > 0
+      ? "أعلى فرع مبيعًا: " + topBranch.name + " — " + topBranch.sales.toFixed(2) + " ر.س"
+      : "لا توجد مبيعات مستلمة خلال الفترة المحددة.";
+    comparisonCard.appendChild(topLine);
+    rankedBranches.forEach((branch, index) => {
+      const line = document.createElement("p");
+      line.textContent = (index + 1) + ". " + branch.name + ": " + branch.sales.toFixed(2) + " ر.س";
+      comparisonCard.appendChild(line);
+    });
+  } else {
+    const emptyLine = document.createElement("p");
+    emptyLine.textContent = "لا توجد فروع لعرض المقارنة.";
+    comparisonCard.appendChild(emptyLine);
+  }
+  results.appendChild(comparisonCard);
+
+  branchRows.forEach(branch => {
+    const data = totals.get(branch.id);
+    branchReportExportRows.push({
+      "الفرع": branch.name,
+      "إجمالي الطلبات": data.count,
+      "الطلبات المستلمة": data.collected,
+      "الطلبات الملغاة": data.cancelled,
+      "المبيعات المستلمة (ر.س)": Number(data.sales.toFixed(2))
+    });
+    const card = document.createElement("article");
+    card.className = "category";
+    const title = document.createElement("strong");
+    title.textContent = branch.name;
+    const count = document.createElement("p");
+    count.textContent = "إجمالي الطلبات: " + data.count;
+    const collected = document.createElement("p");
+    collected.textContent = "الطلبات المستلمة: " + data.collected;
+    const cancelled = document.createElement("p");
+    cancelled.textContent = "الطلبات الملغاة: " + data.cancelled;
+    const sales = document.createElement("p");
+    sales.textContent = "المبيعات المستلمة: " + data.sales.toFixed(2) + " ر.س";
+    card.append(title, count, collected, cancelled, sales);
+    results.appendChild(card);
+  });
+  messageBox.textContent = "تم إعداد التقرير للفترة من " + start + " إلى " + end +
+    " — عدد الطلبات الكلي: " + (orders || []).length;
+  $("exportBranchReportButton").disabled = branchReportExportRows.length === 0;
+}
+
+function renderSalesReportBranchSelect() {
+  const select = $("salesReportBranch");
+  if (!select) return;
+  const previous = select.value;
+  select.replaceChildren();
+  const all = document.createElement("option");
+  all.value = "";
+  all.textContent = "جميع الفروع";
+  select.appendChild(all);
+  branches.forEach(branch => {
+    const option = document.createElement("option");
+    option.value = branch.id;
+    option.textContent = branch.name;
+    select.appendChild(option);
+  });
+  select.value = branches.some(branch => branch.id === previous) ? previous : "";
+}
+
+async function loadSalesPeriodReport() {
+  const type = $("salesPeriodType").value;
+  const dateValue = $("salesReportDate").value;
+  const monthValue = $("salesReportMonth").value;
+  const branchId = $("salesReportBranch").value;
+  const messageBox = $("salesPeriodReportMessage");
+  const results = $("salesPeriodReportResults");
+  results.replaceChildren();
+
+  let start, end, periodLabel;
+  if (type === "daily") {
+    if (!dateValue) {
+      messageBox.textContent = "اختر تاريخ التقرير اليومي.";
+      return;
+    }
+    start = dateValue;
+    end = dateValue;
+    periodLabel = "اليوم " + dateValue;
+  } else {
+    if (!monthValue) {
+      messageBox.textContent = "اختر شهر التقرير.";
+      return;
+    }
+    const parts = monthValue.split("-");
+    const year = Number(parts[0]);
+    const month = Number(parts[1]);
+    const lastDay = new Date(year, month, 0).getDate();
+    start = monthValue + "-01";
+    end = monthValue + "-" + String(lastDay).padStart(2, "0");
+    periodLabel = "الشهر " + monthValue;
+  }
+
+  messageBox.textContent = "جارٍ إعداد التقرير...";
+  const branchRows = branches || [];
+  if (!branchRows.length) {
+    messageBox.textContent = "لا توجد فروع لهذا المطعم.";
+    return;
+  }
+  const selectedBranches = branchId
+    ? branchRows.filter(branch => branch.id === branchId)
+    : branchRows;
+  const ids = selectedBranches.map(branch => branch.id);
+  const {data: orders, error} = await client
+    .from("orders")
+    .select("branch_id,order_day,status,total_amount")
+    .in("branch_id", ids)
+    .gte("order_day", start)
+    .lte("order_day", end);
+  if (error) {
+    messageBox.textContent = "تعذر تحميل التقرير: " + error.message;
+    return;
+  }
+
+  const totals = {count:0,collected:0,cancelled:0,sales:0};
+  (orders || []).forEach(order => {
+    totals.count++;
+    if (order.status === "collected") {
+      totals.collected++;
+      totals.sales += Number(order.total_amount || 0);
+    }
+    if (order.status === "cancelled") totals.cancelled++;
+  });
+
+  const card = document.createElement("article");
+  card.className = "category";
+  const title = document.createElement("strong");
+  title.textContent = (type === "daily" ? "التقرير اليومي — " : "التقرير الشهري — ") +
+    (branchId ? selectedBranches[0].name : "جميع الفروع");
+  const period = document.createElement("p");
+  period.textContent = periodLabel + " (" + start + " إلى " + end + ")";
+  const count = document.createElement("p");
+  count.textContent = "إجمالي الطلبات: " + totals.count;
+  const collected = document.createElement("p");
+  collected.textContent = "الطلبات المستلمة: " + totals.collected;
+  const cancelled = document.createElement("p");
+  cancelled.textContent = "الطلبات الملغاة: " + totals.cancelled;
+  const sales = document.createElement("p");
+  sales.textContent = "المبيعات المستلمة: " + totals.sales.toFixed(2) + " ر.س";
+  card.append(title, period, count, collected, cancelled, sales);
+  results.appendChild(card);
+  messageBox.textContent = "تم إعداد التقرير بنجاح.";
+}
+
+async function loadOrderHistory() {
+  const date = $("historyDate").value;
+  const box = $("orderHistory");
+  const status = $("historyMessage");
+  box.replaceChildren();
+  historyRows = [];
+  historyBranchNames = new Map();
+  $("exportHistoryButton").disabled = true;
+  if (!date) {
+    status.textContent = "اختر التاريخ أولاً.";
+    return;
+  }
+
+  status.textContent = "جارٍ تحميل الطلبات...";
+  const {data: branches, error: branchError} = await client
+    .from("branches")
+    .select("id,name")
+    .eq("restaurant_id", selectedRestaurant);
+
+  if (branchError) {
+    status.textContent = "تعذر تحميل الفروع: " + branchError.message;
+    return;
+  }
+
+  const branchIds = (branches || []).map(branch => branch.id);
+  if (!branchIds.length) {
+    status.textContent = "لا توجد فروع لهذا المطعم.";
+    return;
+  }
+
+  const selectedHistoryBranch = $("historyBranchSelect").value;
+  const validBranchIds = selectedHistoryBranch
+    ? branchIds.filter(id => id === selectedHistoryBranch)
+    : branchIds;
+  if (!validBranchIds.length) {
+    status.textContent = "الفرع المحدد غير موجود ضمن فروع هذا المطعم.";
+    return;
+  }
+
+  const {data: rows, error} = await client
+    .from("orders")
+    .select("id,number,invoice_number,status,total_amount,order_day,branch_id,token")
+    .in("branch_id", validBranchIds)
+    .eq("order_day", date)
+    .order("number", {ascending: false});
+
+  if (error) {
+    status.textContent = "تعذر تحميل سجل الطلبات: " + error.message;
+    return;
+  }
+
+  if (!rows || !rows.length) {
+    status.textContent = "لا توجد طلبات في هذا التاريخ.";
+    return;
+  }
+
+  const branchNames = new Map((branches || []).map(branch => [branch.id, branch.name]));
+  historyRows = rows;
+  historyBranchNames = branchNames;
+  $("exportHistoryButton").disabled = false;
+  status.textContent = "عدد الطلبات: " + rows.length;
+  rows.forEach(order => {
+    const card = document.createElement("article");
+    card.className = "category";
+    const title = document.createElement("strong");
+    card.dataset.orderNumber = String(order.number ?? "");
+    card.dataset.invoiceNumber = String(order.invoice_number || "").toLowerCase();
+    title.textContent = "الطلب اليومي: " + order.number;
+    const invoice = document.createElement("p");
+    invoice.textContent = "رقم الفاتورة: " + (order.invoice_number || "لم تُسجّل");
+    const branch = document.createElement("p");
+    branch.textContent = "الفرع: " + (branchNames.get(order.branch_id) || "—");
+    const state = document.createElement("p");
+    const labels = {preparing:"قيد التحضير",ready:"جاهز",collected:"تم الاستلام",cancelled:"ملغي"};
+    state.textContent = "الحالة: " + (labels[order.status] || order.status || "—");
+    const total = document.createElement("p");
+    total.textContent = "الإجمالي: " + Number(order.total_amount || 0).toFixed(2) + " ر.س";
+    card.append(title, invoice, branch, state, total);
+
+    if (order.token) {
+      const trackingUrl = new URL("o.html?t=" + encodeURIComponent(order.token), window.location.href).href;
+      const trackingActions = document.createElement("div");
+      trackingActions.className = "actions";
+      const openLink = document.createElement("a");
+      openLink.href = trackingUrl;
+      openLink.target = "_blank";
+      openLink.rel = "noopener noreferrer";
+      openLink.textContent = "فتح رابط متابعة الطلب";
+      openLink.style.cssText = "display:inline-block;flex:1;text-align:center;padding:11px 10px;margin-top:0;border-radius:12px;background:#f3f1ec;color:#4e5663;text-decoration:none;font-weight:700;font-size:13px";
+      const copyButton = document.createElement("button");
+      copyButton.type = "button";
+      copyButton.textContent = "نسخ رابط المتابعة";
+      copyButton.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(trackingUrl);
+          copyButton.textContent = "تم نسخ الرابط";
+        } catch (error) {
+          window.prompt("انسخ رابط متابعة الطلب:", trackingUrl);
+        }
+      });
+      trackingActions.append(openLink, copyButton);
+      card.appendChild(trackingActions);
+    } else {
+      const unavailable = document.createElement("p");
+      unavailable.textContent = "رابط المتابعة غير متاح لهذا الطلب.";
+      card.appendChild(unavailable);
+    }
+    box.appendChild(card);
+  });
+}
+
+async function loadMenu() {
+  if (!selectedRestaurant) return;
+
+  message("جارٍ تحميل القائمة...", true);
+
+  const [categoryResult, itemResult] = await Promise.all([
+    client.from("menu_categories")
+      .select("*")
+      .eq("restaurant_id", selectedRestaurant)
+      .order("sort_order"),
+    client.from("menu_items")
+      .select("*")
+      .eq("restaurant_id", selectedRestaurant)
+      .order("sort_order")
+  ]);
+
+  if (categoryResult.error) {
+    message("تعذر تحميل الأقسام: " + categoryResult.error.message);
+    return;
+  }
+
+  if (itemResult.error) {
+    message("تعذر تحميل الأصناف: " + itemResult.error.message);
+    return;
+  }
+
+  categories = categoryResult.data || [];
+  items = itemResult.data || [];
+
+  renderCategories();
+  renderCategorySelect();
+  renderItems();
+
+  message("تم تحميل الأقسام والأصناف بنجاح.", true);
+}
+
+function renderCategories() {
+  const container = $("categories");
+  container.replaceChildren();
+
+  if (!categories.length) {
+    container.textContent = "لا توجد أقسام حتى الآن.";
+    return;
+  }
+
+  categories.forEach(category => {
+    const box = document.createElement("div");
+    box.className = "category";
+
+    const name = document.createElement("strong");
+    name.textContent = category.name;
+    box.appendChild(name);
+
+    const status = document.createElement("p");
+    status.textContent = category.is_active ? "القسم مفعّل" : "القسم متوقف";
+    box.appendChild(status);
+
+    const actions = document.createElement("div");
+    actions.className = "actions";
+
+    const edit = document.createElement("button");
+    edit.textContent = "تعديل الاسم";
+    edit.className = "secondary";
+    edit.onclick = () => editCategory(category);
+
+    const toggle = document.createElement("button");
+    toggle.textContent = category.is_active ? "إيقاف القسم" : "تفعيل القسم";
+    toggle.onclick = () => toggleCategory(category);
+
+    actions.append(edit, toggle);
+    box.appendChild(actions);
+    container.appendChild(box);
+  });
+}
+
+function renderCategorySelect() {
+  const select = $("itemCategory");
+  select.replaceChildren();
+
+  const first = document.createElement("option");
+  first.value = "";
+  first.textContent = "اختر القسم";
+  select.appendChild(first);
+
+  categories.filter(c => c.is_active).forEach(category => {
+    const option = document.createElement("option");
+    option.value = category.id;
+    option.textContent = category.name;
+    select.appendChild(option);
+  });
+}
+
+function renderItems() {
+  const container = $("items");
+  container.replaceChildren();
+  container.className = "items-grid";
+
+  if (!items.length) {
+    const empty = document.createElement("div");
+    empty.className = "empty-state";
+    empty.textContent = "لا توجد أصناف حتى الآن. أضيفي أول صنف من النموذج أعلاه.";
+    container.appendChild(empty);
+    return;
+  }
+
+  items.forEach(item => {
+    const box = document.createElement("article");
+    box.className = "item product-card";
+
+    const media = document.createElement("div");
+    media.className = "product-media";
+    if (item.image_url) {
+      const image = document.createElement("img");
+      image.src = item.image_url;
+      image.alt = item.name;
+      image.loading = "lazy";
+      media.appendChild(image);
+    } else {
+      const placeholder = document.createElement("div");
+      placeholder.className = "image-placeholder";
+      placeholder.textContent = "صورة الصنف";
+      media.appendChild(placeholder);
+    }
+    const availability = document.createElement("span");
+    availability.className = item.is_available ? "availability available" : "availability unavailable";
+    availability.textContent = item.is_available ? "متاح للطلب" : "متوقف";
+    media.appendChild(availability);
+    box.appendChild(media);
+
+    const details = document.createElement("div");
+    details.className = "product-details";
+    const title = document.createElement("strong");
+    title.className = "product-title";
+    title.textContent = item.name;
+    details.appendChild(title);
+
+    const price = document.createElement("div");
+    price.className = "product-price";
+    price.textContent = Number(item.price).toLocaleString("ar-SA", {minimumFractionDigits:2, maximumFractionDigits:2}) + " ر.س";
+    details.appendChild(price);
+
+    if (item.description) {
+      const description = document.createElement("p");
+      description.className = "product-description";
+      description.textContent = item.description;
+      details.appendChild(description);
+    }
+
+    const category = categories.find(c => c.id === item.category_id);
+    const categoryName = document.createElement("span");
+    categoryName.className = "product-category";
+    categoryName.textContent = category?.name || "غير محدد";
+    details.appendChild(categoryName);
+
+    const actions = document.createElement("div");
+    actions.className = "actions product-actions";
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.textContent = "تعديل الصنف";
+    edit.className = "secondary";
+    edit.onclick = () => startEditItem(item);
+
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.textContent = item.is_available ? "إيقاف الصنف" : "إتاحة الصنف";
+    toggle.className = item.is_available ? "red" : "green";
+    toggle.onclick = () => toggleItem(item);
+
+    actions.append(edit, toggle);
+    details.appendChild(actions);
+    box.appendChild(details);
+    container.appendChild(box);
+  });
+}
+async function editCategory(category) {
+  const newName = prompt("اكتب اسم القسم الجديد:", category.name);
+  if (newName === null) return;
+
+  const name = newName.trim();
+  if (!name) {
+    message("اكتب اسم القسم.");
+    return;
+  }
+
+  const {error} = await client.from("menu_categories")
+    .update({name})
+    .eq("id", category.id)
+    .eq("restaurant_id", selectedRestaurant);
+
+  if (error) {
+    message("تعذر تعديل القسم: " + error.message);
+    return;
+  }
+
+  message("تم تعديل اسم القسم.", true);
+  await loadMenu();
+}
+
+async function toggleCategory(category) {
+  const {error} = await client.from("menu_categories")
+    .update({is_active: !category.is_active})
+    .eq("id", category.id)
+    .eq("restaurant_id", selectedRestaurant);
+
+  if (error) {
+    message("تعذر تحديث القسم: " + error.message);
+    return;
+  }
+
+  await loadMenu();
+}
+
+$("categoryForm").addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const name = $("categoryName").value.trim();
+  if (!name) return;
+
+  const {error} = await client.from("menu_categories").insert({
+    restaurant_id: selectedRestaurant,
+    name,
+    sort_order: categories.length + 1,
+    is_active: true
+  });
+
+  if (error) {
+    message("تعذر إضافة القسم: " + error.message);
+    return;
+  }
+
+  $("categoryName").value = "";
+  message("تمت إضافة القسم بنجاح.", true);
+  await loadMenu();
+});
+
+function startEditItem(item) {
+  editingItemId = item.id;
+  $("itemName").value = item.name || "";
+  $("itemDescription").value = item.description || "";
+  $("itemPrice").value = item.price;
+  $("itemImage").value = item.image_url || "";
+  $("itemImageFile").value = "";
+  $("itemCategory").value = item.category_id || "";
+  $("itemSaveButton").textContent = "حفظ التعديلات";
+  $("cancelEditButton").hidden = false;
+  $("itemForm").scrollIntoView({behavior:"smooth"});
+}
+
+function resetItemForm() {
+  editingItemId = null;
+  $("itemForm").reset();
+  $("itemImageFile").value = "";
+  $("itemSaveButton").textContent = "إضافة الصنف";
+  $("cancelEditButton").hidden = true;
+}
+
+$("cancelEditButton").addEventListener("click", resetItemForm);
+
+$("itemForm").addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const name = $("itemName").value.trim();
+  const categoryId = $("itemCategory").value;
+  const price = Number($("itemPrice").value);
+
+  if (!name || !categoryId || !Number.isFinite(price) || price < 0) {
+    message("تحقق من اسم الصنف والقسم والسعر.");
+    return;
+  }
+
+  let imageUrl = $("itemImage").value.trim() || null;
+  const imageFile = $("itemImageFile").files?.[0];
+  if (imageFile) {
+    if (!["image/jpeg", "image/png", "image/webp"].includes(imageFile.type) || imageFile.size > 5 * 1024 * 1024) {
+      message("اختر صورة JPG أو PNG أو WebP بحجم لا يتجاوز 5 ميجابايت.");
+      return;
+    }
+    const extension = imageFile.type === "image/png" ? "png" : imageFile.type === "image/webp" ? "webp" : "jpg";
+    const objectPath = selectedRestaurant + "/" + crypto.randomUUID() + "." + extension;
+    const {data: uploaded, error: uploadError} = await client.storage
+      .from("menu-images")
+      .upload(objectPath, imageFile, {cacheControl:"3600", upsert:false, contentType:imageFile.type});
+    if (uploadError) {
+      message("تعذر رفع الصورة: " + uploadError.message);
+      return;
+    }
+    imageUrl = client.storage.from("menu-images").getPublicUrl(uploaded.path).data.publicUrl;
+  }
+
+  const payload = {
+    restaurant_id: selectedRestaurant,
+    category_id: categoryId,
+    name,
+    description: $("itemDescription").value.trim() || null,
+    price,
+    image_url: imageUrl
+  };
+
+  let result;
+
+  if (editingItemId) {
+    result = await client.from("menu_items")
+      .update(payload)
+      .eq("id", editingItemId)
+      .eq("restaurant_id", selectedRestaurant);
+  } else {
+    payload.is_available = true;
+    payload.sort_order = items.length + 1;
+    result = await client.from("menu_items").insert(payload);
+  }
+
+  if (result.error) {
+    message("تعذر حفظ الصنف: " + result.error.message);
+    return;
+  }
+
+  resetItemForm();
+  message("تم حفظ الصنف بنجاح.", true);
+  await loadMenu();
+});
+
+async function toggleItem(item) {
+  const {error} = await client.from("menu_items")
+    .update({is_available: !item.is_available})
+    .eq("id", item.id)
+    .eq("restaurant_id", selectedRestaurant);
+
+  if (error) {
+    message("تعذر تحديث الصنف: " + error.message);
+    return;
+  }
+
+  await loadMenu();
+}
+
+async function initialize() {
+  if (!window.supabase) {
+    $("description").textContent = "تعذر تشغيل الصفحة.";
+    message("تعذر تحميل مكتبة Supabase. تحقق من الإنترنت.");
+    return;
+  }
+
+  client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  client.auth.onAuthStateChange((event, session) => {
+    if (event === "PASSWORD_RECOVERY" && session) {
+      showRecovery();
+    }
+  });
+
+  const {data, error} = await client.auth.getSession();
+
+  if (error) {
+    message("تعذر التحقق من الجلسة: " + error.message);
+    showLogin();
+    return;
+  }
+
+  if (data.session) {
+    const {data:userData} = await client.auth.getUser();
+    accountEmail = userData?.user?.email || "";
+    await loadDashboard();
+  } else {
+    showLogin();
+  }
+}
+
+$("forgotPasswordButton").addEventListener("click", async () => {
+  const email = $("email").value.trim();
+  if (!email) {
+    message("اكتب البريد الإلكتروني أولاً.");
+    $("email").focus();
+    return;
+  }
+  $("forgotPasswordButton").disabled = true;
+  const {error} = await client.auth.resetPasswordForEmail(email, {
+    redirectTo: OWNER_REDIRECT
+  });
+  $("forgotPasswordButton").disabled = false;
+  if (error) {
+    message("تعذر إرسال رابط التعيين: " + error.message);
+    return;
+  }
+  message("تم إرسال رابط تعيين كلمة المرور إلى بريدك.", true);
+});
+
+$("loginForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  $("loginButton").disabled = true;
+
+  const {data, error} = await client.auth.signInWithPassword({
+    email: $("email").value.trim(),
+    password: $("loginPassword").value
+  });
+
+  $("loginButton").disabled = false;
+
+  if (error) {
+    message("تعذر تسجيل الدخول: " + error.message);
+    return;
+  }
+
+  accountEmail = data.user?.email || "";
+  await loadDashboard();
+});
+
+$("passwordForm").addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const password = $("password").value;
+
+  if (password.length < 8 || password !== $("confirmPassword").value) {
+    message("تأكد من تطابق كلمتي المرور وأن تكون 8 أحرف على الأقل.");
+    return;
+  }
+
+  $("saveButton").disabled = true;
+  const {error} = await client.auth.updateUser({password});
+  $("saveButton").disabled = false;
+
+  if (error) {
+    message("تعذر حفظ كلمة المرور: " + error.message);
+    return;
+  }
+
+  $("passwordForm").hidden = true;
+  showLogin();
+  message("تم تعيين كلمة المرور بنجاح. سجل الدخول الآن.", true);
+});
+
+$("sendRecoveryButton").addEventListener("click", async () => {
+  if (!accountEmail) {
+    message("لم يتم العثور على بريد الحساب.");
+    return;
+  }
+
+  const {error} = await client.auth.resetPasswordForEmail(accountEmail, {
+    redirectTo: OWNER_REDIRECT
+  });
+
+  if (error) {
+    message("تعذر إرسال الرابط: " + error.message);
+    return;
+  }
+
+  message("تم إرسال رابط التعيين إلى بريدك.", true);
+});
+
+$("saveGoogleReviewUrl").addEventListener("click", async () => {
+  const raw = $("googleReviewUrl").value.trim();
+  let normalized = null;
+  if (raw) {
+    try { const parsed = new URL(raw); if (parsed.protocol !== "https:") throw new Error(); normalized = parsed.href; }
+    catch(e) { message("أدخل رابط تقييم Google صحيحًا يبدأ بـ https://"); return; }
+  }
+  $("saveGoogleReviewUrl").disabled = true;
+  const {error} = await client.from("restaurants").update({google_review_url:normalized}).eq("id",selectedRestaurant);
+  $("saveGoogleReviewUrl").disabled = false;
+  if(error){message("تعذر حفظ رابط التقييم: "+error.message);return;}
+  const currentRestaurant=restaurants.find(r=>r.id===selectedRestaurant);
+  if(currentRestaurant)currentRestaurant.google_review_url=normalized;
+  message("تم حفظ رابط تقييم Google لهذا المطعم.",true);
+});
+$("restaurantSelect").addEventListener("change", async () => {
+  selectedRestaurant = $("restaurantSelect").value;
+  const currentRestaurant = restaurants.find(r => r.id === selectedRestaurant);
+  $("googleReviewUrl").value = currentRestaurant?.google_review_url || "";
+  applyManagementModeUI(currentRestaurant);
+  resetItemForm();
+  historyRows = [];
+  historyBranchNames = new Map();
+  $("orderHistory").replaceChildren();
+  $("historySearch").value = "";
+  $("historyMessage").textContent = "اختر التاريخ ثم اضغط عرض الطلبات.";
+  $("exportHistoryButton").disabled = true;
+  resetBranchForm();
+  await loadBranches();
+  $("historyBranchSelect").value = "";
+  await loadMenu();
+});
+
+$("reportStartDate").value = riyadhDateString();
+$("reportEndDate").value = riyadhDateString();
+$("loadBranchReportButton").addEventListener("click", loadBranchPerformanceReport);
+
+$("exportBranchReportButton").addEventListener("click", () => {
+  if (!branchReportExportRows.length) {
+    $("branchReportMessage").textContent = "اعرض تقرير الفروع أولاً قبل التصدير.";
+    return;
+  }
+  if (!window.XLSX) {
+    $("branchReportMessage").textContent = "تعذر تحميل أداة Excel. تحقق من الإنترنت ثم حدّث الصفحة.";
+    return;
+  }
+  const sheet = XLSX.utils.json_to_sheet(branchReportExportRows);
+  sheet["!cols"] = [{wch:24},{wch:18},{wch:20},{wch:18},{wch:24}];
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, sheet, "أداء الفروع");
+  const start = $("reportStartDate").value || "start";
+  const end = $("reportEndDate").value || "end";
+  XLSX.writeFile(workbook, "Raneen-Branch-Report-" + start + "-to-" + end + ".xlsx");
+  $("branchReportMessage").textContent = "تم تجهيز ملف Excel لتقرير أداء الفروع.";
+});
+
+$("historyDate").value = riyadhDateString();
+$("salesReportDate").value = riyadhDateString();
+$("salesReportMonth").value = riyadhDateString().slice(0, 7);
+$("salesPeriodType").addEventListener("change", () => {
+  const daily = $("salesPeriodType").value === "daily";
+  $("salesReportDate").hidden = !daily;
+  $("salesReportMonth").hidden = daily;
+  $("salesPeriodReportMessage").textContent = "اختر الفترة ثم اضغط عرض التقرير.";
+  $("salesPeriodReportResults").replaceChildren();
+});
+$("salesReportMonth").hidden = true;
+$("loadSalesPeriodReportButton").addEventListener("click", loadSalesPeriodReport);
+$("loadHistoryButton").addEventListener("click", loadOrderHistory);
+$("exportHistoryButton").addEventListener("click", () => {
+  if (!historyRows.length) {
+    $("historyMessage").textContent = "اعرض الطلبات أولاً قبل التصدير.";
+    return;
+  }
+  if (!window.XLSX) {
+    $("historyMessage").textContent = "تعذر تحميل أداة Excel. تحقق من الإنترنت ثم حدّث الصفحة.";
+    return;
+  }
+  const query = $("historySearch").value.trim().toLowerCase();
+  const labels = {preparing:"قيد التحضير",ready:"جاهز",collected:"تم الاستلام",cancelled:"ملغي"};
+  const exportedRows = historyRows.filter(order => {
+    const number = String(order.number ?? "").toLowerCase();
+    const invoice = String(order.invoice_number || "").toLowerCase();
+    return !query || number.includes(query) || invoice.includes(query);
+  }).map(order => ({
+    "تاريخ الطلب": order.order_day || $("historyDate").value,
+    "الطلب اليومي": order.number,
+    "رقم الفاتورة": order.invoice_number || "لم تُسجّل",
+    "الفرع": historyBranchNames.get(order.branch_id) || "—",
+    "الحالة": labels[order.status] || order.status || "—",
+    "الإجمالي (ر.س)": Number(order.total_amount || 0)
+  }));
+  if (!exportedRows.length) {
+    $("historyMessage").textContent = "لا توجد نتائج مطابقة للتصدير.";
+    return;
+  }
+  const sheet = XLSX.utils.json_to_sheet(exportedRows);
+  sheet["!cols"] = [{wch:16},{wch:16},{wch:18},{wch:22},{wch:18},{wch:18}];
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, sheet, "سجل الطلبات");
+  const date = $("historyDate").value || "orders";
+  XLSX.writeFile(workbook, "Raneen-Orders-" + date + ".xlsx");
+  $("historyMessage").textContent = "تم تجهيز ملف Excel بعدد " + exportedRows.length + " طلب.";
+});
+
+$("historySearch").addEventListener("input", () => {
+  const query = $("historySearch").value.trim().toLowerCase();
+  const cards = $("orderHistory").querySelectorAll(".category");
+  let visible = 0;
+  cards.forEach(card => {
+    const matches = !query || card.dataset.orderNumber.includes(query) || card.dataset.invoiceNumber.includes(query);
+    card.hidden = !matches;
+    if (matches) visible++;
+  });
+  if (cards.length) $("historyMessage").textContent = query
+    ? "نتائج البحث: " + visible + " من " + cards.length
+    : "عدد الطلبات: " + cards.length;
+});
+
+$("manageCashiersButton").addEventListener("click", () => { location.href = "cashiers.html"; });
+
+$("logoutButton").addEventListener("click", async () => {
+  const {error} = await client.auth.signOut();
+
+  if (error) {
+    message("تعذر تسجيل الخروج: " + error.message);
+    return;
+  }
+
+  showLogin();
+  message("تم تسجيل الخروج.", true);
+});
+
+initialize().catch(error => {
+  $("description").textContent = "حدث خطأ أثناء تشغيل الصفحة.";
+  message(error?.message || "خطأ غير معروف.");
+});
+
+})();
+</script>
+</body>
+</html>
