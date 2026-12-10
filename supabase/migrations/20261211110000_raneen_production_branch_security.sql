@@ -238,7 +238,8 @@ drop policy if exists order_items_branch_scoped_read on public.order_items;
 create policy order_items_branch_scoped_read
 on public.order_items for select to authenticated
 using (
-  exists (
+  public.is_platform_admin()
+  or exists (
     select 1
     from public.orders o
     join public.staff s
