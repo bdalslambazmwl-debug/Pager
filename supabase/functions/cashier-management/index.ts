@@ -329,24 +329,20 @@ Deno.serve(async (req: Request) => {
         .eq("id", accountId).eq("restaurant_id", restaurantId).maybeSingle();
       if (accountError || !account) return respond({ error: "حساب الكاشير غير موجود." }, 404);
 
-      const { error: accountUpdateError } = await admin
-        .from("cashier_accounts").update({ branch_id: branchId }).eq("id", account.id);
-      if (accountUpdateError) {
+      const { error: assignmentError } = await admin.rpc("manage_cashier_assignment", {
+        p_user_id: account.user_id,
+        p_restaurant_id: restaurantId,
+        p_branch_id: branchId,
+        p_active: account.is_active,
+      });
+      if (assignmentError) {
         const branchLimit =
-          /at most two cashier accounts per branch|branch can have at most two cashier/i.test(accountUpdateError.message);
+          /at most two cashier accounts per branch|branch can have at most two cashier/i.test(assignmentError.message);
         return respond({
           error: branchLimit
             ? "لا يمكن نقل الكاشير: الفرع المحدد لديه كاشيران بالفعل."
-            : "تعذر حفظ فرع الحساب.",
+            : "تعذر تحديث فرع الكاشير. لم يتم اعتماد أي تغيير.",
         }, branchLimit ? 409 : 500);
-      }
-
-      if (account.is_active) {
-        const { error: staffUpdateError } = await admin.from("staff").upsert({
-          user_id: account.user_id, restaurant_id: restaurantId,
-          branch_id: branchId, role: "cashier",
-        }, { onConflict: "user_id,restaurant_id" });
-        if (staffUpdateError) return respond({ error: "تعذر تحديث صلاحية فرع الكاشير." }, 500);
       }
       return respond({ success: true, branch_id: branchId });
     }
@@ -372,7 +368,7 @@ Deno.serve(async (req: Request) => {
       const { data: account, error: accountError } =
         await admin
           .from("cashier_accounts")
-          .select("id,user_id,branch_id")
+          .select("id,user_id,branch_id,is_active")
           .eq("id", accountId)
           .eq("restaurant_id", restaurantId)
           .maybeSingle();
@@ -422,66 +418,20 @@ Deno.serve(async (req: Request) => {
         }, 404);
       }
 
-      if (active) {
-        if (!account.branch_id) {
-          return respond({ error: "عيّن فرعًا لهذا الحساب أولًا." }, 400);
-        }
-        const { error: linkError } = await admin
-          .from("staff")
-          .upsert({
-            user_id: account.user_id,
-            restaurant_id: restaurantId,
-            branch_id: account.branch_id,
-            role: "cashier",
-          }, {
-            onConflict: "user_id,restaurant_id",
-          });
+      const { error: assignmentError } = await admin.rpc("manage_cashier_assignment", {
+        p_user_id: account.user_id,
+        p_restaurant_id: restaurantId,
+        p_branch_id: account.branch_id,
+        p_active: active,
+      });
 
-        if (linkError) {
-          console.error("cashier activation failed", linkError);
-          return respond({
-            error: "تعذر تفعيل صلاحية الكاشير.",
-          }, 500);
-        }
-
-        const { error: updateError } = await admin
-          .from("cashier_accounts")
-          .update({ is_active: true })
-          .eq("id", account.id);
-
-        if (updateError) {
-          console.error("cashier active update failed", updateError);
-          return respond({
-            error: "تعذر تحديث حالة الحساب.",
-          }, 500);
-        }
-      } else {
-        // إيقاف الحساب أولاً لمنع تسجيل الدخول أثناء إزالة الصلاحية.
-        const { error: updateError } = await admin
-          .from("cashier_accounts")
-          .update({ is_active: false })
-          .eq("id", account.id);
-
-        if (updateError) {
-          console.error("cashier inactive update failed", updateError);
-          return respond({
-            error: "تعذر تحديث حالة الحساب.",
-          }, 500);
-        }
-
-        const { error: unlinkError } = await admin
-          .from("staff")
-          .delete()
-          .eq("user_id", account.user_id)
-          .eq("restaurant_id", restaurantId)
-          .eq("role", "cashier");
-
-        if (unlinkError) {
-          console.error("cashier staff unlink failed", unlinkError);
-          return respond({
-            error: "تم إيقاف تسجيل الدخول، لكن تعذرت إزالة صلاحية الكاشير.",
-          }, 500);
-        }
+      if (assignmentError) {
+        console.error("cashier assignment update failed", assignmentError);
+        return respond({
+          error: active
+            ? "تعذر تفعيل الكاشير. تأكد من تعيين فرع له."
+            : "تعذر إيقاف الكاشير. لم يتم اعتماد أي تغيير.",
+        }, 500);
       }
 
       return respond({
