@@ -10,9 +10,17 @@ on:
 
 jobs:
   deploy:
-    if: ${{ github.event.inputs.confirm_staging == 'DEPLOY-STAGING' }}
     runs-on: ubuntu-latest
     steps:
+      - name: Validate staging confirmation
+        env:
+          CONFIRM_STAGING: ${{ github.event.inputs.confirm_staging }}
+        run: |
+          if [ "$CONFIRM_STAGING" != "DEPLOY-STAGING" ]; then
+            echo "Confirmation did not match. Staging deployment cancelled."
+            exit 1
+          fi
+
       - name: Checkout selected staging branch
         uses: actions/checkout@v4
         with:
