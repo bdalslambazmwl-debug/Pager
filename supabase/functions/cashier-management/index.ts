@@ -101,22 +101,56 @@ Deno.serve(async (req: Request) => {
       return respond({ error: "مطعم غير صالح." }, 400);
     }
 
-    // التحقق من أن المستخدم مالك أو مدير المطعم.
-    const { data: staff, error: staffError } = await admin
-      .from("staff")
-      .select("role")
-      .eq("user_id", userData.user.id)
-      .eq("restaurant_id", restaurantId)
+    // تحقق من نوع إدارة المطعم قبل أي عملية تستخدم صلاحية الخدمة.
+    const { data: restaurant, error: restaurantError } = await admin
+      .from("restaurants")
+      .select("management_mode")
+      .eq("id", restaurantId)
       .maybeSingle();
 
+    if (restaurantError || !restaurant) {
+      console.error("cashier-management restaurant lookup failed", restaurantError);
+      return respond({ error: "تعذر التحقق من المطعم." }, 404);
+    }
+
+    // تحديد مدير المنصة من جلسة المستخدم نفسها، وليس من بيانات يرسلها العميل.
+    const { data: isPlatformAdmin, error: platformAdminError } =
+      await userClient.rpc("is_platform_admin");
+
+    if (platformAdminError) {
+      console.error("platform admin check failed", platformAdminError);
+      return respond({ error: "تعذر التحقق من صلاحيات مدير المنصة." }, 500);
+    }
+
+    const platformAdmin = isPlatformAdmin === true;
+
     if (
-      staffError ||
-      !staff ||
-      !["owner", "manager"].includes(staff.role)
+      restaurant.management_mode === "managed_by_raneen" &&
+      !platformAdmin
     ) {
       return respond({
-        error: "ليس لديك صلاحية إدارة كاشيري هذا المطعم.",
+        error: "إدارة هذا المطعم تتم بواسطة فريق رنين.",
       }, 403);
+    }
+
+    // مدير المنصة يستطيع الإدارة؛ غير ذلك يلزم أن يكون مالكًا أو مديرًا للمطعم.
+    if (!platformAdmin) {
+      const { data: staff, error: staffError } = await admin
+        .from("staff")
+        .select("role")
+        .eq("user_id", userData.user.id)
+        .eq("restaurant_id", restaurantId)
+        .maybeSingle();
+
+      if (
+        staffError ||
+        !staff ||
+        !["owner", "manager"].includes(staff.role)
+      ) {
+        return respond({
+          error: "ليس لديك صلاحية إدارة كاشيري هذا المطعم.",
+        }, 403);
+      }
     }
 
     // عرض حسابات الكاشير.
