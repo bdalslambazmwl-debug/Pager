@@ -1,0 +1,27 @@
+name: Deploy Raneen Cashier Management Only
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_staging:
+        description: Type DEPLOY-STAGING to deploy cashier-management to Raneen staging only
+        required: true
+        type: string
+
+jobs:
+  deploy:
+    if: ${{ inputs.confirm_staging == 'DEPLOY-STAGING' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout selected staging branch
+        uses: actions/checkout@v4
+        with:
+          ref: release/raneen-staging
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+
+      - name: Deploy cashier-management to staging
+        run: supabase functions deploy cashier-management --project-ref kzgwggoiymsuyypgpbcf
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
