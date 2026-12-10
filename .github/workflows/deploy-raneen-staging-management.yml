@@ -10,7 +10,6 @@ on:
 
 jobs:
   deploy:
-    if: ${{ inputs.confirm_staging == 'DEPLOY-STAGING' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Raneen staging source
