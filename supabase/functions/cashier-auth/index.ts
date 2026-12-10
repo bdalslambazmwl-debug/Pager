@@ -62,7 +62,7 @@ Deno.serve(async (req: Request) => {
 
     const isLegacyEmailLogin = username.includes("@");
     const validLogin = isLegacyEmailLogin
-      ? /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(username)
+      ? /^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(username)
       : /^[a-z0-9._-]{3,24}$/.test(username);
 
     if (!validLogin || !password || password.length > 72) {
