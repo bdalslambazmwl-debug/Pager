@@ -119,6 +119,7 @@ Deno.serve(async (req: Request) => {
       .from("staff")
       .select("restaurant_id, branch_id")
       .eq("user_id", data.user.id)
+      .eq("restaurant_id", account.restaurant_id)
       .eq("role", "cashier")
       .maybeSingle();
 
