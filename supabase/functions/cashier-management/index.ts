@@ -226,13 +226,13 @@ Deno.serve(async (req: Request) => {
 
         const duplicate = accountError.code === "23505";
         const limit =
-          /at most two|two cashier/i.test(accountError.message);
+          /at most two cashier accounts per branch|branch can have at most two cashier/i.test(accountError.message);
 
         return respond({
           error: duplicate
             ? "اسم المستخدم مستخدم مسبقًا."
             : limit
-              ? "لا يمكن إضافة أكثر من كاشيرين لهذا المطعم."
+              ? "لا يمكن إضافة أكثر من كاشيرين لهذا الفرع."
               : "تعذر حفظ حساب الكاشير.",
         }, duplicate || limit ? 409 : 500);
       }
@@ -331,7 +331,15 @@ Deno.serve(async (req: Request) => {
 
       const { error: accountUpdateError } = await admin
         .from("cashier_accounts").update({ branch_id: branchId }).eq("id", account.id);
-      if (accountUpdateError) return respond({ error: "تعذر حفظ فرع الحساب." }, 500);
+      if (accountUpdateError) {
+        const branchLimit =
+          /at most two cashier accounts per branch|branch can have at most two cashier/i.test(accountUpdateError.message);
+        return respond({
+          error: branchLimit
+            ? "لا يمكن نقل الكاشير: الفرع المحدد لديه كاشيران بالفعل."
+            : "تعذر حفظ فرع الحساب.",
+        }, branchLimit ? 409 : 500);
+      }
 
       if (account.is_active) {
         const { error: staffUpdateError } = await admin.from("staff").upsert({
