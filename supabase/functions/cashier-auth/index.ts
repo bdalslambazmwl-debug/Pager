@@ -60,13 +60,14 @@ Deno.serve(async (req: Request) => {
         ? payload.password
         : "";
 
-    if (
-      !/^[a-z0-9._-]{3,24}$/.test(username) ||
-      !password ||
-      password.length > 72
-    ) {
+    const isLegacyEmailLogin = username.includes("@");
+    const validLogin = isLegacyEmailLogin
+      ? /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(username)
+      : /^[a-z0-9._-]{3,24}$/.test(username);
+
+    if (!validLogin || !password || password.length > 72) {
       return respond({
-        error: "اسم المستخدم أو كلمة المرور غير صحيحة."
+        error: "اسم المستخدم أو البريد الإلكتروني أو كلمة المرور غير صحيحة."
       }, 401);
     }
 
@@ -87,7 +88,7 @@ Deno.serve(async (req: Request) => {
 
     // تسجيل الدخول باستخدام اسم المستخدم
     const { data, error } = await auth.auth.signInWithPassword({
-      email: username + "@cashier.raneen.invalid",
+      email: isLegacyEmailLogin ? username : username + "@cashier.raneen.invalid",
       password,
     });
 
@@ -100,15 +101,16 @@ Deno.serve(async (req: Request) => {
     // التأكد من أن الحساب موجود ونشط ويتبع نفس مستخدم Auth
     const { data: account, error: lookupError } = await lookup
       .from("cashier_accounts")
-      .select("user_id, restaurant_id, branch_id, is_active")
-      .eq("username", username)
+      .select("user_id, username, restaurant_id, branch_id, is_active")
+      .eq("user_id", data.user.id)
       .maybeSingle();
 
     if (
       lookupError ||
       !account ||
       account.is_active !== true ||
-      account.user_id !== data.user.id
+      account.user_id !== data.user.id ||
+      (!isLegacyEmailLogin && account.username !== username)
     ) {
       return respond({
         error: "اسم المستخدم أو كلمة المرور غير صحيحة."
