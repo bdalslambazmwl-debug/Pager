@@ -2,25 +2,11 @@ name: Deploy Raneen Cashier Management Only
 
 on:
   workflow_dispatch:
-    inputs:
-      confirm_staging:
-        description: Type DEPLOY-STAGING to deploy cashier-management to Raneen staging only
-        required: true
-        type: string
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - name: Validate staging confirmation
-        env:
-          CONFIRM_STAGING: ${{ github.event.inputs.confirm_staging }}
-        run: |
-          if [ "$CONFIRM_STAGING" != "DEPLOY-STAGING" ]; then
-            echo "Confirmation did not match. Staging deployment cancelled."
-            exit 1
-          fi
-
       - name: Checkout selected staging branch
         uses: actions/checkout@v4
         with:
