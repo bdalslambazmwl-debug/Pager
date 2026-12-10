@@ -96,13 +96,20 @@
       <div id="ownerInviteLink"></div>
     </section>
 
-    <section id="cashierPasswordSection">
-      <h3>تحديث كلمة مرور حساب الكاشير</h3>
-      <p class="help">تحديث آمن للحساب المحدد مسبقًا. أدخل كلمة مرور جديدة لا تقل عن 12 حرفًا. لا تُرسل كلمة المرور بالبريد.</p>
-      <input id="cashierNewPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" placeholder="كلمة المرور الجديدة">
-      <input id="cashierConfirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" placeholder="تأكيد كلمة المرور الجديدة">
-      <button id="resetCashierPasswordBtn" type="button">تحديث كلمة مرور الكاشير</button>
-      <div id="cashierPasswordMessage" class="help" role="status"></div>
+    <section id="cashierManagementSection">
+      <h3>إدارة حسابات الكاشير</h3>
+      <p class="help">إنشاء حسابات الكاشير وربطها بالمطاعم والفروع، مع التفعيل والإيقاف وتغيير كلمات المرور. الحد الأعلى كاشيران لكل فرع.</p>
+      <label for="cashierRestaurant">المطعم</label>
+      <select id="cashierRestaurant"></select>
+      <label for="cashierBranch">الفرع</label>
+      <select id="cashierBranch"></select>
+      <h4>إنشاء حساب كاشير</h4>
+      <input id="newCashierUsername" maxlength="24" autocomplete="off" autocapitalize="none" placeholder="اسم المستخدم بالإنجليزية">
+      <input id="newCashierPassword" type="password" autocomplete="new-password" minlength="8" maxlength="72" placeholder="كلمة المرور (8 أحرف على الأقل)">
+      <button id="createCashierBtn" type="button">إنشاء حساب الكاشير</button>
+      <div id="cashierAdminMessage" class="help" role="status"></div>
+      <h4>الحسابات المسجلة للمطعم</h4>
+      <div id="cashierAccountsList">اختر مطعمًا لتحميل الحسابات.</div>
     </section>
 
     <section id="subscriptionsSection">
@@ -202,6 +209,131 @@ window.addEventListener("unhandledrejection", event => {
 
   let restaurants = [];
   let subscriptions = [];
+  let cashierBranches = [];
+
+  function cashierMessage(message, error = false) {
+    $("cashierAdminMessage").textContent = message;
+    $("cashierAdminMessage").style.color = error ? "#b42318" : "#167044";
+  }
+
+  async function cashierCall(action, extra = {}) {
+    const { data, error } = await client.functions.invoke("cashier-management", {
+      body: {
+        action,
+        restaurant_id: $("cashierRestaurant").value,
+        ...extra
+      }
+    });
+    if (error) throw new Error(error.message || "تعذر الاتصال بإدارة الكاشير.");
+    if (data?.error) throw new Error(data.error);
+    return data;
+  }
+
+  function populateCashierBranches() {
+    const restaurantId = $("cashierRestaurant").value;
+    const branches = cashierBranches.filter(branch => branch.restaurant_id === restaurantId);
+    const select = $("cashierBranch");
+    select.replaceChildren();
+    branches.forEach(branch => {
+      const option = document.createElement("option");
+      option.value = branch.id;
+      option.textContent = branch.name;
+      select.appendChild(option);
+    });
+    if (!branches.length) cashierMessage("لا توجد فروع لهذا المطعم. أضف فرعًا أولًا.", true);
+  }
+
+  async function loadCashierAccounts() {
+    const list = $("cashierAccountsList");
+    list.textContent = "جارٍ تحميل حسابات الكاشير...";
+    try {
+      const result = await cashierCall("list");
+      list.replaceChildren();
+      if (!result.accounts?.length) {
+        list.textContent = "لا توجد حسابات كاشير لهذا المطعم.";
+        return;
+      }
+      result.accounts.forEach(account => {
+        const row = document.createElement("div");
+        row.className = "item";
+        const branch = cashierBranches.find(item => item.id === account.branch_id);
+        const title = document.createElement("strong");
+        title.textContent = account.username + (account.is_active ? " — نشط" : " — موقوف");
+        const detail = document.createElement("div");
+        detail.className = "help";
+        detail.textContent = "الفرع: " + (branch?.name || "غير محدد");
+        const actions = document.createElement("div");
+        actions.style.display = "flex";
+        actions.style.flexWrap = "wrap";
+        actions.style.gap = "8px";
+        const branchSelect = document.createElement("select");
+        branchSelect.style.flex = "1";
+        cashierBranches.filter(item => item.restaurant_id === $("cashierRestaurant").value).forEach(item => {
+          const option = document.createElement("option");
+          option.value = item.id;
+          option.textContent = item.name;
+          branchSelect.appendChild(option);
+        });
+        branchSelect.value = account.branch_id || "";
+        const saveBranch = document.createElement("button");
+        saveBranch.type = "button";
+        saveBranch.className = "secondary";
+        saveBranch.textContent = "حفظ الفرع";
+        saveBranch.style.width = "auto";
+        saveBranch.onclick = async () => {
+          if (!branchSelect.value) return cashierMessage("اختر فرعًا صحيحًا.", true);
+          saveBranch.disabled = true;
+          try {
+            await cashierCall("set_branch", { account_id: account.id, branch_id: branchSelect.value });
+            cashierMessage("تم تحديث فرع الكاشير.");
+            await loadCashierAccounts();
+          } catch (error) {
+            cashierMessage(error.message, true);
+            saveBranch.disabled = false;
+          }
+        };
+        const toggle = document.createElement("button");
+        toggle.type = "button";
+        toggle.className = "secondary";
+        toggle.textContent = account.is_active ? "إيقاف الحساب" : "تفعيل الحساب";
+        toggle.style.width = "auto";
+        toggle.onclick = async () => {
+          toggle.disabled = true;
+          try {
+            await cashierCall("set_active", { account_id: account.id, active: !account.is_active });
+            cashierMessage("تم تحديث حالة حساب الكاشير.");
+            await loadCashierAccounts();
+          } catch (error) {
+            cashierMessage(error.message, true);
+            toggle.disabled = false;
+          }
+        };
+        const reset = document.createElement("button");
+        reset.type = "button";
+        reset.className = "secondary";
+        reset.textContent = "تغيير كلمة المرور";
+        reset.style.width = "auto";
+        reset.onclick = async () => {
+          const password = prompt("أدخل كلمة المرور الجديدة (8 أحرف على الأقل):");
+          if (password === null) return;
+          if (password.length < 8 || password.length > 72) return cashierMessage("كلمة المرور يجب أن تكون 8–72 حرفًا.", true);
+          if (!confirm("تأكيد تغيير كلمة مرور " + account.username + "؟")) return;
+          try {
+            await cashierCall("set_password", { account_id: account.id, password });
+            cashierMessage("تم تغيير كلمة مرور " + account.username + " بنجاح.");
+          } catch (error) {
+            cashierMessage(error.message, true);
+          }
+        };
+        actions.append(branchSelect, saveBranch, toggle, reset);
+        row.append(title, detail, actions);
+        list.appendChild(row);
+      });
+    } catch (error) {
+      list.textContent = error.message;
+      cashierMessage(error.message, true);
+    }
+  }
 
   function populatePaymentSubscriptions() {
     const select = $("paymentSubscription");
@@ -287,6 +419,18 @@ window.addEventListener("unhandledrejection", event => {
     $("restaurantCount").textContent = restaurants.length;
     $("branchCount").textContent = (b.data || []).length;
     $("subscriptionCount").textContent = (s.data || []).length;
+
+    cashierBranches = b.data || [];
+    const cashierRestaurantSelect = $("cashierRestaurant");
+    cashierRestaurantSelect.replaceChildren();
+    restaurants.forEach(item => {
+      const option = document.createElement("option");
+      option.value = item.id;
+      option.textContent = item.name;
+      cashierRestaurantSelect.appendChild(option);
+    });
+    populateCashierBranches();
+    await loadCashierAccounts();
 
     ["branchRestaurant", "subscriptionRestaurant", "ownerRestaurant", "paymentRestaurant"].forEach(id => {
       const select = $(id);
@@ -485,68 +629,30 @@ window.addEventListener("unhandledrejection", event => {
     }
   };
 
-  $("resetCashierPasswordBtn").onclick = async () => {
-    const password = $("cashierNewPassword").value;
-    const confirmation = $("cashierConfirmPassword").value;
-    const message = $("cashierPasswordMessage");
-    const button = $("resetCashierPasswordBtn");
+  $("cashierRestaurant").addEventListener("change", async () => {
+    populateCashierBranches();
+    await loadCashierAccounts();
+  });
 
-    message.textContent = "";
-    message.style.color = "#b42318";
-
-    if (password.length < 12 || password.length > 128) {
-      message.textContent = "اكتب كلمة مرور بين 12 و128 حرفًا.";
-      return;
-    }
-    if (password !== confirmation) {
-      message.textContent = "كلمتا المرور غير متطابقتين.";
-      return;
-    }
-
-    const { data: { session }, error: sessionError } = await client.auth.getSession();
-    if (sessionError || !session) {
-      message.textContent = "انتهت جلسة الدخول. سجّل الدخول مجددًا.";
-      return;
-    }
-
-    if (!confirm("هل تريد تحديث كلمة مرور حساب الكاشير المحدد؟")) return;
-
+  $("createCashierBtn").onclick = async () => {
+    const username = $("newCashierUsername").value.trim().toLowerCase();
+    const password = $("newCashierPassword").value;
+    const branch_id = $("cashierBranch").value;
+    if (!branch_id) return cashierMessage("اختر فرعًا قبل إنشاء الحساب.", true);
+    if (!/^[a-z0-9._-]{3,24}$/.test(username)) return cashierMessage("اسم المستخدم 3–24 حرفًا إنجليزيًا صغيرًا أو رقمًا أو (._-).", true);
+    if (password.length < 8 || password.length > 72) return cashierMessage("كلمة المرور يجب أن تكون 8–72 حرفًا.", true);
+    const button = $("createCashierBtn");
     button.disabled = true;
-    button.textContent = "جارٍ تحديث كلمة المرور...";
-    message.style.color = "#687684";
-    message.textContent = "جارٍ التحقق من الصلاحية وتنفيذ التحديث...";
-
     try {
-      const response = await fetch(
-        window.CFG.url + "/functions/v1/admin-reset-cashier-password",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "apikey": window.CFG.key,
-            "Authorization": "Bearer " + session.access_token
-          },
-          body: JSON.stringify({ new_password: password })
-        }
-      );
-
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok || result.success !== true) {
-        message.style.color = "#b42318";
-        message.textContent = result.error || ("تعذر تحديث كلمة المرور (HTTP " + response.status + ").");
-        return;
-      }
-
-      message.style.color = "#167044";
-      message.textContent = "تم تحديث كلمة مرور حساب الكاشير بنجاح.";
-      $("cashierNewPassword").value = "";
-      $("cashierConfirmPassword").value = "";
-    } catch {
-      message.style.color = "#b42318";
-      message.textContent = "تعذر الاتصال بالخادم. تحقق من الاتصال ثم أعد المحاولة.";
+      await cashierCall("create", { username, password, branch_id });
+      $("newCashierUsername").value = "";
+      $("newCashierPassword").value = "";
+      cashierMessage("تم إنشاء حساب الكاشير وربطه بالفرع.");
+      await loadCashierAccounts();
+    } catch (error) {
+      cashierMessage(error.message, true);
     } finally {
       button.disabled = false;
-      button.textContent = "تحديث كلمة مرور الكاشير";
     }
   };
 
