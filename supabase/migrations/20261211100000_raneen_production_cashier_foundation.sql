@@ -72,7 +72,7 @@ begin
 end $$;
 
 -- Fail safely rather than silently leaving the existing cashier unassigned.
-do $
+do $$
 begin
   if not exists (
     select 1 from public.branches
@@ -90,7 +90,7 @@ begin
   ) then
     raise exception 'The existing demo cashier staff record was not found; refusing to create an unlinked cashier account';
   end if;
-end $;
+end $$;
 
 -- Assign the existing demo restaurant cashier to the branch explicitly selected
 -- by the owner. This does not alter the Supabase Auth identity or password.
