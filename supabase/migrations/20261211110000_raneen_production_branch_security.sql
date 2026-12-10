@@ -108,6 +108,36 @@ $$;
 revoke all on function public.manage_cashier_assignment(uuid, uuid, uuid, boolean) from public, anon, authenticated;
 grant execute on function public.manage_cashier_assignment(uuid, uuid, uuid, boolean) to service_role;
 
+-- Safe RLS helper: inspect the private cashier registry without granting
+-- authenticated users direct SELECT access to cashier_accounts.
+create or replace function public.is_active_cashier_for_branch(
+  p_restaurant_id uuid,
+  p_branch_id uuid
+)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $
+  select exists (
+    select 1
+    from public.staff s
+    join public.cashier_accounts ca
+      on ca.user_id = s.user_id
+     and ca.restaurant_id = s.restaurant_id
+     and ca.branch_id = s.branch_id
+    where s.user_id = auth.uid()
+      and s.restaurant_id = p_restaurant_id
+      and s.branch_id = p_branch_id
+      and s.role = 'cashier'
+      and ca.is_active = true
+  );
+$;
+
+revoke all on function public.is_active_cashier_for_branch(uuid, uuid) from public, anon;
+grant execute on function public.is_active_cashier_for_branch(uuid, uuid) to authenticated;
+
 -- Branch visibility: owners/managers see all restaurant branches; cashiers see only theirs.
 drop policy if exists b_all on public.branches;
 drop policy if exists branches_staff_read on public.branches;
@@ -129,18 +159,7 @@ using (
 create policy branches_cashier_own_branch_select
 on public.branches for select to authenticated
 using (
-  exists (
-    select 1 from public.staff s
-    join public.cashier_accounts ca
-      on ca.user_id = s.user_id
-     and ca.restaurant_id = s.restaurant_id
-     and ca.branch_id = s.branch_id
-     and ca.is_active = true
-    where s.user_id = auth.uid()
-      and s.restaurant_id = branches.restaurant_id
-      and s.role = 'cashier'
-      and s.branch_id = branches.id
-  )
+  public.is_active_cashier_for_branch(branches.restaurant_id, branches.id)
 );
 
 create policy branches_owner_manager_insert
@@ -195,19 +214,7 @@ using (
 create policy orders_cashier_branch_read
 on public.orders for select to authenticated
 using (
-  exists (
-    select 1
-    from public.staff s
-    join public.cashier_accounts ca
-      on ca.user_id = s.user_id
-     and ca.restaurant_id = s.restaurant_id
-     and ca.branch_id = s.branch_id
-     and ca.is_active = true
-    where s.user_id = auth.uid()
-      and s.restaurant_id = orders.restaurant_id
-      and s.role = 'cashier'
-      and s.branch_id = orders.branch_id
-  )
+  public.is_active_cashier_for_branch(orders.restaurant_id, orders.branch_id)
 );
 
 create policy orders_owner_manager_update
@@ -250,14 +257,7 @@ using (
         s.role in ('owner', 'manager')
         or (
           s.role = 'cashier'
-          and s.branch_id = o.branch_id
-          and exists (
-            select 1 from public.cashier_accounts ca
-            where ca.user_id = s.user_id
-              and ca.restaurant_id = s.restaurant_id
-              and ca.branch_id = s.branch_id
-              and ca.is_active = true
-          )
+          and public.is_active_cashier_for_branch(o.restaurant_id, o.branch_id)
         )
       )
   )
