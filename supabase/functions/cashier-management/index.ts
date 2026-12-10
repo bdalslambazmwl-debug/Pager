@@ -109,8 +109,23 @@ Deno.serve(async (req: Request) => {
       .maybeSingle();
 
     if (restaurantError || !restaurant) {
-      console.error("cashier-management restaurant lookup failed", restaurantError);
-      return respond({ error: "تعذر التحقق من المطعم." }, 404);
+      console.error("cashier-management restaurant lookup failed", {
+        restaurant_id: restaurantId,
+        code: restaurantError?.code ?? null,
+        message: restaurantError?.message ?? null,
+        details: restaurantError?.details ?? null,
+        hint: restaurantError?.hint ?? null,
+        found: Boolean(restaurant),
+      });
+      return respond({
+        error: "تعذر التحقق من المطعم.",
+        diagnostic: {
+          restaurant_id_received: restaurantId,
+          database_code: restaurantError?.code ?? null,
+          database_message: restaurantError?.message ?? null,
+          restaurant_found: Boolean(restaurant),
+        },
+      }, 404);
     }
 
     // تحديد مدير المنصة من جلسة المستخدم نفسها، وليس من بيانات يرسلها العميل.
