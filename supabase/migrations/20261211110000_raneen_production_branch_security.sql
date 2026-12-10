@@ -166,10 +166,13 @@ create policy branches_owner_manager_insert
 on public.branches for insert to authenticated
 with check (
   exists (
-    select 1 from public.staff s
+    select 1
+    from public.staff s
+    join public.restaurants r on r.id = s.restaurant_id
     where s.user_id = auth.uid()
       and s.restaurant_id = branches.restaurant_id
       and s.role in ('owner', 'manager')
+      and r.management_mode = 'self_service'
   )
 );
 
@@ -177,20 +180,174 @@ create policy branches_owner_manager_update
 on public.branches for update to authenticated
 using (
   exists (
-    select 1 from public.staff s
+    select 1
+    from public.staff s
+    join public.restaurants r on r.id = s.restaurant_id
     where s.user_id = auth.uid()
       and s.restaurant_id = branches.restaurant_id
       and s.role in ('owner', 'manager')
+      and r.management_mode = 'self_service'
   )
 )
 with check (
   exists (
-    select 1 from public.staff s
+    select 1
+    from public.staff s
+    join public.restaurants r on r.id = s.restaurant_id
     where s.user_id = auth.uid()
       and s.restaurant_id = branches.restaurant_id
       and s.role in ('owner', 'manager')
+      and r.management_mode = 'self_service'
   )
 );
+
+-- Managed-by-Raneen restaurants are read-only to their restaurant staff.
+-- Preserve staff reads while removing the old restaurant-wide ALL policies.
+drop policy if exists categories_restaurant_staff on public.menu_categories;
+drop policy if exists categories_staff_read on public.menu_categories;
+drop policy if exists categories_owner_manager_manage on public.menu_categories;
+
+create policy categories_staff_read
+on public.menu_categories for select to authenticated
+using (restaurant_id in (select public.my_restaurants()));
+
+create policy categories_owner_manager_manage
+on public.menu_categories for all to authenticated
+using (
+  exists (
+    select 1
+    from public.staff s
+    join public.restaurants r on r.id = s.restaurant_id
+    where s.user_id = auth.uid()
+      and s.restaurant_id = menu_categories.restaurant_id
+      and s.role in ('owner', 'manager')
+      and r.management_mode = 'self_service'
+  )
+)
+with check (
+  exists (
+    select 1
+    from public.staff s
+    join public.restaurants r on r.id = s.restaurant_id
+    where s.user_id = auth.uid()
+      and s.restaurant_id = menu_categories.restaurant_id
+      and s.role in ('owner', 'manager')
+      and r.management_mode = 'self_service'
+  )
+);
+
+drop policy if exists items_restaurant_staff on public.menu_items;
+drop policy if exists items_staff_read on public.menu_items;
+drop policy if exists items_owner_manager_manage on public.menu_items;
+
+create policy items_staff_read
+on public.menu_items for select to authenticated
+using (restaurant_id in (select public.my_restaurants()));
+
+create policy items_owner_manager_manage
+on public.menu_items for all to authenticated
+using (
+  exists (
+    select 1
+    from public.staff s
+    join public.restaurants r on r.id = s.restaurant_id
+    where s.user_id = auth.uid()
+      and s.restaurant_id = menu_items.restaurant_id
+      and s.role in ('owner', 'manager')
+      and r.management_mode = 'self_service'
+  )
+)
+with check (
+  exists (
+    select 1
+    from public.staff s
+    join public.restaurants r on r.id = s.restaurant_id
+    where s.user_id = auth.uid()
+      and s.restaurant_id = menu_items.restaurant_id
+      and s.role in ('owner', 'manager')
+      and r.management_mode = 'self_service'
+  )
+);
+
+-- The production table grants do not include UPDATE on restaurants.
+-- Use narrow SECURITY DEFINER RPCs rather than broadening direct table writes.
+create or replace function public.owner_update_google_review_url(
+  p_restaurant_id uuid,
+  p_google_review_url text
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $owner_review$
+begin
+  if auth.uid() is null then raise exception 'Authentication required'; end if;
+  if p_restaurant_id is null then raise exception 'Restaurant is required'; end if;
+  if p_google_review_url is not null and (
+    length(p_google_review_url) > 2048
+    or p_google_review_url !~* '^https://'
+  ) then
+    raise exception 'A valid HTTPS review URL is required';
+  end if;
+
+  update public.restaurants r
+  set google_review_url = p_google_review_url
+  where r.id = p_restaurant_id
+    and r.management_mode = 'self_service'
+    and exists (
+      select 1 from public.staff s
+      where s.user_id = auth.uid()
+        and s.restaurant_id = r.id
+        and s.role in ('owner', 'manager')
+    );
+
+  if not found then
+    raise exception 'Restaurant not found or owner management is disabled';
+  end if;
+end;
+$owner_review$;
+
+revoke all on function public.owner_update_google_review_url(uuid, text) from public, anon;
+grant execute on function public.owner_update_google_review_url(uuid, text) to authenticated;
+
+create or replace function public.admin_update_restaurant_modes(
+  p_restaurant_id uuid,
+  p_system_mode text default null,
+  p_management_mode text default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $admin_modes$
+begin
+  if auth.uid() is null or not public.is_platform_admin() then
+    raise exception 'Platform administrator access required';
+  end if;
+  if p_restaurant_id is null
+     or (p_system_mode is null and p_management_mode is null) then
+    raise exception 'Restaurant and at least one mode are required';
+  end if;
+  if p_system_mode is not null
+     and p_system_mode not in ('online_cashier', 'cashier_only') then
+    raise exception 'Invalid system mode';
+  end if;
+  if p_management_mode is not null
+     and p_management_mode not in ('self_service', 'managed_by_raneen') then
+    raise exception 'Invalid management mode';
+  end if;
+
+  update public.restaurants r
+  set system_mode = coalesce(p_system_mode, r.system_mode),
+      management_mode = coalesce(p_management_mode, r.management_mode)
+  where r.id = p_restaurant_id;
+
+  if not found then raise exception 'Restaurant not found'; end if;
+end;
+$admin_modes$;
+
+revoke all on function public.admin_update_restaurant_modes(uuid, text, text) from public, anon;
+grant execute on function public.admin_update_restaurant_modes(uuid, text, text) to authenticated;
 
 -- Orders: owner/manager see all restaurant orders; active cashiers see only their branch.
 -- Cashier status changes remain restricted to update_cashier_order RPC.
