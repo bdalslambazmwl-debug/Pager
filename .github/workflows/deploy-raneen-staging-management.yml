@@ -16,6 +16,7 @@ jobs:
         env:
           CONFIRM_STAGING: ${{ github.event.inputs.confirm_staging }}
         run: |
+          CONFIRM_STAGING="$(printf '%s' "$CONFIRM_STAGING" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
           if [ "$CONFIRM_STAGING" != "DEPLOY-STAGING" ]; then
             echo "Deployment blocked: type DEPLOY-STAGING to continue."
             exit 1
