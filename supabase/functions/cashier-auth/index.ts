@@ -100,7 +100,7 @@ Deno.serve(async (req: Request) => {
     // التأكد من أن الحساب موجود ونشط ويتبع نفس مستخدم Auth
     const { data: account, error: lookupError } = await lookup
       .from("cashier_accounts")
-      .select("user_id, is_active")
+      .select("user_id, restaurant_id, branch_id, is_active")
       .eq("username", username)
       .maybeSingle();
 
@@ -117,12 +117,17 @@ Deno.serve(async (req: Request) => {
 
     const { data: staffLink, error: staffError } = await lookup
       .from("staff")
-      .select("branch_id")
+      .select("restaurant_id, branch_id")
       .eq("user_id", data.user.id)
       .eq("role", "cashier")
       .maybeSingle();
 
-    if (staffError || !staffLink?.branch_id) {
+    if (
+      staffError ||
+      !staffLink?.branch_id ||
+      staffLink.restaurant_id !== account.restaurant_id ||
+      staffLink.branch_id !== account.branch_id
+    ) {
       return respond({
         error: "حسابك غير مرتبط بفرع بعد. اطلب من مالك المطعم تعيين الفرع لك."
       }, 403);
