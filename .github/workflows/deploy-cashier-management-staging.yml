@@ -10,7 +10,7 @@ on:
 
 jobs:
   deploy:
-    if: ${{ inputs.confirm_staging == 'DEPLOY-STAGING' }}
+    if: ${{ github.event.inputs.confirm_staging == 'DEPLOY-STAGING' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout selected staging branch
