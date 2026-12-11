@@ -1522,7 +1522,7 @@ $("historySearch").addEventListener("input", () => {
     : "عدد الطلبات: " + cards.length;
 });
 
-$("manageCashiersButton").addEventListener("click", () => { location.href = "cashiers.html"; });
+$("manageCashiersButton").addEventListener("click", () => { location.href = "cashiers.html?restaurant_id=" + encodeURIComponent(selectedRestaurant); });
 
 $("logoutButton").addEventListener("click", async () => {
   const {error} = await client.auth.signOut();
