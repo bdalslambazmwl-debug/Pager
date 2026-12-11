@@ -271,7 +271,7 @@
     noSubscription.value = "";
     noSubscription.textContent = "بدون ربط باشتراك محدد";
     paymentSubscription.appendChild(noSubscription);
-    (s.data || []).forEach(sub => {
+    (s.data || []).filter(sub => sub.restaurant_id === $("paymentRestaurant").value).forEach(sub => {
       const restaurant = restaurants.find(item => item.id === sub.restaurant_id);
       const option = document.createElement("option");
       option.value = sub.id;
@@ -279,7 +279,9 @@
       option.textContent = (restaurant?.name || "مطعم") + (branch ? " — " + branch.name : " — اشتراك قديم") + " — " + sub.plan_name;
       paymentSubscription.appendChild(option);
     });
-    if (selectedPaymentSubscription) paymentSubscription.value = selectedPaymentSubscription;
+    if (selectedPaymentSubscription && [...paymentSubscription.options].some(option => option.value === selectedPaymentSubscription)) {
+      paymentSubscription.value = selectedPaymentSubscription;
+    }
 
     const paymentsList = $("paymentsList");
     paymentsList.replaceChildren();
@@ -720,6 +722,11 @@
       notes: "بيانات تجريبية للمعاينة فقط",
       status: "paid"
     }, restaurant, sampleSubscription || subscription, true);
+  };
+
+  $("paymentRestaurant").onchange = () => {
+    $("paymentSubscription").value = "";
+    loadData();
   };
 
   $("subscriptionRestaurant").onchange = () => {
