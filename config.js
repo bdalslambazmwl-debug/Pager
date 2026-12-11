@@ -12,5 +12,5 @@ window.CFG = isProduction
   : {
       isProduction: false,
       url: "https://kzgwggoiymsuyypgpbcf.supabase.co",
-      key: "sb_publishable_JQGX-h0L0d6G42Ya0hfxeGw_PuPqUb_A"
+      key: "ssb_publishable_JQGX-hL0d6G42Ya0hfxeGw_PuPqUb_A"
     };
