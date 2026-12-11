@@ -71,38 +71,21 @@ begin
   end if;
 end $$;
 
--- Fail safely rather than silently leaving the existing cashier unassigned.
+-- Migrate every existing cashier using the branch already recorded in staff.
+-- Never guess a branch. If any legacy cashier has no branch, stop and require
+-- an explicit assignment before this migration can be applied.
 do $$
 begin
-  if not exists (
-    select 1 from public.branches
-    where id = '8ee69977-e766-43ac-b156-c963460032cf'::uuid
-      and restaurant_id = 'c43c9c83-ffce-4d85-a0ce-d8a040546d60'::uuid
+  if exists (
+    select 1
+    from public.staff s
+    where s.role = 'cashier'
+      and s.branch_id is null
   ) then
-    raise exception 'The selected main branch does not belong to the demo restaurant';
-  end if;
-
-  if not exists (
-    select 1 from public.staff
-    where restaurant_id = 'c43c9c83-ffce-4d85-a0ce-d8a040546d60'::uuid
-      and user_id = 'ae95ef5c-681a-4a98-a43a-3309b27b0323'::uuid
-      and role = 'cashier'
-  ) then
-    raise exception 'The existing demo cashier staff record was not found; refusing to create an unlinked cashier account';
+    raise exception 'Migration stopped: every existing cashier must have an explicit branch assignment before migration';
   end if;
 end $$;
 
--- Assign the existing demo restaurant cashier to the branch explicitly selected
--- by the owner. This does not alter the Supabase Auth identity or password.
-update public.staff
-set branch_id = '8ee69977-e766-43ac-b156-c963460032cf'::uuid
-where restaurant_id = 'c43c9c83-ffce-4d85-a0ce-d8a040546d60'::uuid
-  and user_id = 'ae95ef5c-681a-4a98-a43a-3309b27b0323'::uuid
-  and role = 'cashier';
-
--- Preserve the existing cashier login identity. The generated legacy username
--- is an internal unique label only; username login stays disabled until a
--- compatible sign-in transition is reviewed and explicitly enabled.
 insert into public.cashier_accounts
   (username, restaurant_id, branch_id, user_id, is_active)
 select
@@ -112,10 +95,8 @@ select
   s.user_id,
   true
 from public.staff s
-where s.restaurant_id = 'c43c9c83-ffce-4d85-a0ce-d8a040546d60'::uuid
-  and s.user_id = 'ae95ef5c-681a-4a98-a43a-3309b27b0323'::uuid
-  and s.role = 'cashier'
-  and s.branch_id = '8ee69977-e766-43ac-b156-c963460032cf'::uuid
+where s.role = 'cashier'
+  and s.branch_id is not null
 on conflict (user_id) do update
 set restaurant_id = excluded.restaurant_id,
     branch_id = excluded.branch_id,
