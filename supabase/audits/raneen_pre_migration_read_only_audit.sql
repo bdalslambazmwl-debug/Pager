@@ -9,14 +9,14 @@ select
     jsonb_agg(jsonb_build_object(
       'user_id', s.user_id,
       'restaurant_id', s.restaurant_id,
-      'branch_id', s.branch_id,
+      'branch_id', (to_jsonb(s)->>'branch_id'),
       'branch_exists_for_restaurant', b.id is not null
     ) order by s.restaurant_id, s.user_id),
     '[]'::jsonb
   ) as details
 from public.staff s
 left join public.branches b
-  on b.id = s.branch_id
+  on b.id::text = (to_jsonb(s)->>'branch_id')
  and b.restaurant_id = s.restaurant_id
 where s.role = 'cashier'
 
@@ -26,13 +26,13 @@ select
   'cashier_assignment_summary' as section,
   jsonb_build_object(
     'total_cashier_staff', count(*),
-    'cashiers_without_branch', count(*) filter (where s.branch_id is null),
+    'cashiers_without_branch', count(*) filter (where (to_jsonb(s)->>'branch_id') is null),
     'cashiers_with_wrong_or_missing_branch',
-      count(*) filter (where s.branch_id is not null and b.id is null)
+      count(*) filter (where (to_jsonb(s)->>'branch_id') is not null and b.id is null)
   ) as details
 from public.staff s
 left join public.branches b
-  on b.id = s.branch_id
+  on b.id::text = (to_jsonb(s)->>'branch_id')
  and b.restaurant_id = s.restaurant_id
 where s.role = 'cashier'
 
@@ -43,7 +43,7 @@ select
   coalesce(
     jsonb_agg(jsonb_build_object(
       'restaurant_id', branch_counts.restaurant_id,
-      'branch_id', branch_counts.branch_id,
+      'branch_id', branch_count(to_jsonb(s)->>'branch_id'),
       'branch_name', branch_counts.branch_name,
       'cashier_count', branch_counts.cashier_count,
       'exceeds_two_cashier_limit', branch_counts.cashier_count > 2
@@ -58,7 +58,7 @@ from (
     count(s.user_id) as cashier_count
   from public.branches b
   left join public.staff s
-    on s.branch_id = b.id
+    on (to_jsonb(s)->>'branch_id') = b.id::text
    and s.restaurant_id = b.restaurant_id
    and s.role = 'cashier'
   group by b.restaurant_id, b.id, b.name
