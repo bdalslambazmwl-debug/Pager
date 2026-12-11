@@ -150,6 +150,63 @@ where tg.tgrelid = to_regclass('public.cashier_accounts')
 union all
 
 select
+  'cashier_only_insert_guard' as section,
+  jsonb_build_object(
+    'trigger_exists',
+      exists (
+        select 1 from pg_trigger tg
+        where tg.tgrelid = to_regclass('public.orders')
+          and tg.tgname = 'guard_cashier_only_order_insert'
+          and not tg.tgisinternal
+      ),
+    'trigger_enabled',
+      coalesce((
+        select tg.tgenabled <> 'D'
+        from pg_trigger tg
+        where tg.tgrelid = to_regclass('public.orders')
+          and tg.tgname = 'guard_cashier_only_order_insert'
+          and not tg.tgisinternal
+      ), false),
+    'trigger_function_security_definer',
+      coalesce((
+        select p.prosecdef
+        from pg_trigger tg
+        join pg_proc p on p.oid = tg.tgfoid
+        where tg.tgrelid = to_regclass('public.orders')
+          and tg.tgname = 'guard_cashier_only_order_insert'
+          and not tg.tgisinternal
+      ), false),
+    'trigger_function_definition',
+      (
+        select pg_get_functiondef(p.oid)
+        from pg_trigger tg
+        join pg_proc p on p.oid = tg.tgfoid
+        where tg.tgrelid = to_regclass('public.orders')
+          and tg.tgname = 'guard_cashier_only_order_insert'
+          and not tg.tgisinternal
+      )
+  ) as details
+
+union all
+
+select
+  'customer_order_rpc_definitions' as section,
+  coalesce(
+    jsonb_agg(jsonb_build_object(
+      'function', p.oid::regprocedure::text,
+      'security_definer', p.prosecdef,
+      'definition', pg_get_functiondef(p.oid)
+    ) order by p.proname, p.oid),
+    '[]'::jsonb
+  ) as details
+from pg_proc p
+join pg_namespace n on n.oid = p.pronamespace
+where n.nspname = 'public'
+  and p.proname in ('public_menu_by_slug', 'create_customer_order')
+
+union all
+
+select
   'cashier_accounts_by_branch' as section,
   coalesce(
     jsonb_agg(jsonb_build_object(
