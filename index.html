@@ -57,13 +57,14 @@ header button{width:auto;margin:0;padding:8px 14px}
     <div id="createOrderMessage" class="invoice-hint"></div>
   </section>
   <button id="soundToggle" type="button">تفعيل التنبيه الصوتي</button>
+  <div id="loadMessage" class="invoice-hint" role="status" aria-live="polite"></div>
   <div id="list"></div>
 </section>
 </main>
 <div id="m" class="hide"><div><span id="mLabel">رقم الفاتورة</span><b id="mn"></b><span id="mq"></span><small id="ml"></small><button id="mc" class="p">إغلاق</button></div></div>
 <script>
 const U=CFG.url,K=CFG.key,$=i=>document.getElementById(i);
-let S=JSON.parse(localStorage.getItem('sess')||'null'),ctx=null,tm=null,orders=[],completedOrders=[],knownOrderStatuses=null,soundEnabled=false,audioCtx=null;
+let S=JSON.parse(localStorage.getItem('sess')||'null'),ctx=null,tm=null,orders=[],completedOrders=[],knownOrderStatuses=null,soundEnabled=false,audioCtx=null,loadSequence=0;
 const show=v=>{$('login').classList.toggle('hide',v!=='login');$('app').classList.toggle('hide',v!=='app')};
 async function tok(g,d){
   const r=await fetch(U+'/auth/v1/token?grant_type='+g,{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify(d)});
@@ -72,7 +73,7 @@ async function tok(g,d){
   S={access_token:j.access_token,refresh_token:j.refresh_token,exp:Math.floor(Date.now()/1000)+j.expires_in};
   localStorage.setItem('sess',JSON.stringify(S));
 }
-function out(){S=null;localStorage.removeItem('sess');clearInterval(tm);show('login')}
+function out(){loadSequence++;S=null;ctx=null;orders=[];completedOrders=[];localStorage.removeItem('sess');clearInterval(tm);show('login')}
 async function api(p,o={}){
   if(S.exp-60<Date.now()/1000){try{await tok('refresh_token',{refresh_token:S.refresh_token})}catch(e){out();throw e}}
   const r=await fetch(U+p,{...o,headers:{apikey:K,Authorization:'Bearer '+S.access_token,'Content-Type':'application/json',...(o.headers||{})}});
@@ -128,9 +129,13 @@ $('soundToggle').onclick=async()=>{
   }
 };
 async function load(){
+  if(!ctx)return;
+  const requestId=++loadSequence;
+  const branchId=ctx.bid;
   try{
-    const latest=await api('/rest/v1/orders?select=id,number,invoice_number,token,status,total_amount,table_number,customer_phone&branch_id=eq.'+ctx.bid+'&status=in.(preparing,ready)&order=number.desc');
-    const completed=await api('/rest/v1/orders?select=id,number,invoice_number,status,total_amount&branch_id=eq.'+ctx.bid+'&status=eq.collected&order=number.desc&limit=50');
+    const latest=await api('/rest/v1/orders?select=id,number,invoice_number,token,status,total_amount,table_number,customer_phone&branch_id=eq.'+branchId+'&status=in.(preparing,ready)&order=number.desc');
+    const completed=await api('/rest/v1/orders?select=id,number,invoice_number,status,total_amount&branch_id=eq.'+branchId+'&status=eq.collected&order=number.desc&limit=50');
+    if(requestId!==loadSequence||!ctx||ctx.bid!==branchId)return;
     if(knownOrderStatuses===null){knownOrderStatuses=new Map(latest.map(o=>[o.id,o.status]));}
     else {
       const becameReady=latest.some(o=>o.status==='ready'&&knownOrderStatuses.get(o.id)==='preparing');
@@ -142,8 +147,13 @@ async function load(){
     await Promise.all(orders.map(async o=>{
       try{o.items=await api('/rest/v1/order_items?select=item_name,quantity,line_total&order_id=eq.'+o.id)}catch(e){o.items=[];o.itemsError=true}
     }));
+    if(requestId!==loadSequence||!ctx||ctx.bid!==branchId)return;
+    $('loadMessage').textContent='';
     draw();
-  }catch(e){}
+  }catch(e){
+    if(requestId!==loadSequence)return;
+    $('loadMessage').textContent='تعذر تحديث الطلبات: '+(e.message||'تحقق من الاتصال ثم أعد المحاولة.');
+  }
 }
 $('createInvoiceOrder').onclick=async()=>{
   const invoice=$('newInvoiceNumber').value.trim();
