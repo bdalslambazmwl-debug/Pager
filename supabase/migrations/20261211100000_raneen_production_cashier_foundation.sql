@@ -84,7 +84,7 @@ begin
   ) then
     raise exception 'Migration stopped: every existing cashier must have an explicit branch assignment before migration';
   end if;
-end $;
+end $$;
 
 -- The account-limit trigger is installed after legacy rows are copied below.
 -- Check legacy staff assignments here so the migration cannot seed more than
