@@ -497,7 +497,7 @@ begin
 end;
 $$;
 
-revoke all on function public.create_cashier_only_order(uuid, text) from public;
+revoke all on function public.create_cashier_only_order(uuid, text) from public, anon;
 grant execute on function public.create_cashier_only_order(uuid, text) to authenticated;
 
 -- Server-side guard: only active cashier assigned to the order's exact branch can update it.
@@ -574,7 +574,7 @@ begin
 end;
 $$;
 
-revoke all on function public.update_cashier_order(uuid, text, text) from public;
+revoke all on function public.update_cashier_order(uuid, text, text) from public, anon;
 grant execute on function public.update_cashier_order(uuid, text, text) to authenticated;
 
 commit;
