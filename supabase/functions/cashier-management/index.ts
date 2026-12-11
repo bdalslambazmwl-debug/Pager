@@ -76,12 +76,18 @@ Deno.serve(async (req: Request) => {
       return respond({ error: "Authentication required" }, 401);
     }
 
-    // العميل الإداري يستخدم المفتاح السري مباشرة دون تعديل الترويسات.
+    // Supabase secret API keys are passed in apikey, not Authorization.
+    const adminFetch: typeof fetch = (input, init) => {
+      const headers = new Headers(init?.headers);
+      headers.delete("Authorization");
+      return fetch(input, { ...init, headers });
+    };
     const admin = createClient(url, secret, {
       auth: {
         persistSession: false,
         autoRefreshToken: false,
       },
+      global: { fetch: adminFetch },
     });
 
     const payload = await req.json().catch(() => null);
