@@ -89,7 +89,7 @@ end $;
 -- The account-limit trigger is installed after legacy rows are copied below.
 -- Check legacy staff assignments here so the migration cannot seed more than
 -- two cashier accounts into a branch before the trigger begins enforcing it.
-do $
+do $$
 begin
   if exists (
     select 1
