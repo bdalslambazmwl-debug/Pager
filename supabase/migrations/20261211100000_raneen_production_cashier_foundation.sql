@@ -84,7 +84,23 @@ begin
   ) then
     raise exception 'Migration stopped: every existing cashier must have an explicit branch assignment before migration';
   end if;
-end $$;
+end $;
+
+-- The account-limit trigger is installed after legacy rows are copied below.
+-- Check legacy staff assignments here so the migration cannot seed more than
+-- two cashier accounts into a branch before the trigger begins enforcing it.
+do $
+begin
+  if exists (
+    select 1
+    from public.staff s
+    where s.role = 'cashier'
+    group by s.restaurant_id, s.branch_id
+    having count(*) > 2
+  ) then
+    raise exception 'Migration stopped: a branch already has more than two cashier staff assignments; resolve the assignments before migration';
+  end if;
+end $;
 
 insert into public.cashier_accounts
   (username, restaurant_id, branch_id, user_id, is_active)
