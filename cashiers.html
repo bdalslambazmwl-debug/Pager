@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>إدارة حسابات الكاشير | رنين</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="./config.js"></script>
+<style>
+:root{font-family:Arial,"Noto Sans Arabic",sans-serif;color:#172338;background:#f3f5f8}
+*{box-sizing:border-box}body{margin:0;padding:18px 10px 40px;background:radial-gradient(circle at 8% 8%,#e9e2d4 0,transparent 28%),#f3f5f8}
+main{max-width:850px;margin:auto;background:#fff;border-radius:22px;overflow:hidden;box-shadow:0 20px 60px #15243a14}
+header{padding:25px 22px;background:linear-gradient(115deg,#111d30,#203653 65%,#9c7844);color:#fff}
+h1{font-size:24px;margin:0 0 6px}header p{margin:0;color:#f3e5cb;font-size:14px}
+section{padding:18px 20px;border-bottom:1px solid #eceef2}
+h2{font-size:18px;margin:0 0 14px;border-right:4px solid #bd9556;padding-right:10px}
+label{display:block;margin:12px 0 5px;font-size:13px;color:#526078;font-weight:bold}
+input,select,button{width:100%;padding:12px 13px;border:1px solid #e2e6ed;border-radius:11px;font:inherit;margin:4px 0}
+button{background:#203653;color:#fff;border:0;font-weight:bold;cursor:pointer}
+button.secondary{background:#f1f0ec;color:#465267;border:1px solid #e4dfd4}
+button.danger{background:#a9322a}button:disabled{opacity:.5;cursor:not-allowed}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.account{padding:15px;margin:12px 0;border:1px solid #e9e5dc;border-radius:15px;background:#fcfbf8}
+.account strong{font-size:16px}.muted{font-size:13px;color:#68758a;margin:6px 0 10px}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+#message{padding:10px 13px;margin:12px 20px;border-radius:10px;background:#f8f7f3;color:#43516a;min-height:4px}
+.note{font-size:13px;color:#68758a;line-height:1.7}
+@media(max-width:520px){body{padding:8px 6px 25px}main{border-radius:16px}header{padding:21px 16px}section{padding:15px 13px}.row,.actions{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>رنين | إدارة حسابات الكاشير</h1><p>إدارة آمنة لحسابات كل فرع — الحد الأعلى حسابان لكل فرع، ويُحتسب الحساب الموقوف ضمن الحد.</p></header>
+<div id="message">جارٍ التحقق من جلسة الدخول...</div>
+<section id="app" hidden>
+<label for="restaurant">المطعم</label><select id="restaurant"></select>
+<h2>إنشاء حساب كاشير</h2>
+<form id="createForm">
+<label for="branch">الفرع</label><select id="branch" required></select>
+<div class="row">
+<div><label for="username">اسم المستخدم</label><input id="username" minlength="3" maxlength="24" autocomplete="off" autocapitalize="none" pattern="[a-z0-9._-]{3,24}" placeholder="مثال: cashier01" required></div>
+<div><label for="password">كلمة المرور</label><input id="password" type="password" minlength="8" maxlength="72" autocomplete="new-password" required></div>
+</div>
+<p id="capacity" class="note">يتم احتساب الحسابات النشطة والموقوفة ضمن حد الفرع.</p>
+<button id="createButton" type="submit">إنشاء حساب الكاشير</button>
+</form>
+</section>
+<section id="accountsSection" hidden>
+<h2>الحسابات المسجلة</h2><div id="accounts">جارٍ التحميل...</div>
+</section>
+<section><button id="backButton" class="secondary" type="button">العودة إلى لوحة المالك</button><button id="logoutButton" class="danger" type="button">تسجيل الخروج</button></section>
+</main>
+<script>
+(() => {
+"use strict";
+const $=id=>document.getElementById(id);
+const params=new URLSearchParams(location.search);
+const initialRestaurant=params.get("restaurant_id")||"";
+const client=window.supabase?.createClient(window.CFG?.url,window.CFG?.key);
+let restaurants=[],branches=[],accounts=[];
+function say(value,error=false){$("message").textContent=value;$("message").style.color=error?"#a9322a":"#43516a";}
+async function call(action,extra={}){
+ const {data,error}=await client.functions.invoke("cashier-management",{body:{action,restaurant_id:$("restaurant").value,...extra}});
+ if(error){let detail="";try{detail=(await error.context.json())?.error||"";}catch(_){}throw new Error(detail||error.message||"تعذر الاتصال بخدمة الكاشير.");}
+ if(data?.error)throw new Error(data.error);return data||{};
+}
+function fillBranches(){
+ const id=$("restaurant").value;const options=branches.filter(b=>b.restaurant_id===id);
+ $("branch").replaceChildren();
+ options.forEach(b=>{const o=document.createElement("option");o.value=b.id;o.textContent=b.name;$("branch").append(o);});
+ updateCapacity();
+}
+function updateCapacity(){
+ const branchId=$("branch").value;const count=accounts.filter(a=>a.branch_id===branchId).length;
+ $("capacity").textContent="الحسابات المسجلة في هذا الفرع: "+count+" من 2 (بما فيها الحسابات الموقوفة).";
+ $("createButton").disabled=!branchId||count>=2;
+}
+async function loadAccounts(){
+ $("accounts").textContent="جارٍ تحميل الحسابات...";
+ try{
+  const result=await call("list");accounts=result.accounts||[];
+  $("accounts").replaceChildren();
+  if(!accounts.length){$("accounts").textContent="لا توجد حسابات كاشير لهذا المطعم.";updateCapacity();return;}
+  accounts.forEach(account=>{
+   const card=document.createElement("article");card.className="account";
+   const title=document.createElement("strong");title.textContent=account.username+(account.is_active?" — نشط":" — موقوف");
+   const branchInfo=document.createElement("p");branchInfo.className="muted";
+   const branch=branches.find(b=>b.id===account.branch_id);branchInfo.textContent="الفرع: "+(branch?.name||"غير محدد");
+   const select=document.createElement("select");
+   branches.filter(b=>b.restaurant_id===$("restaurant").value).forEach(b=>{const o=document.createElement("option");o.value=b.id;o.textContent=b.name;select.append(o);});
+   select.value=account.branch_id||"";
+   const save=document.createElement("button");save.type="button";save.className="secondary";save.textContent="حفظ الفرع";
+   save.onclick=async()=>{save.disabled=true;try{await call("set_branch",{account_id:account.id,branch_id:select.value});say("تم تحديث فرع الحساب.");await loadAccounts();}catch(e){say(e.message,true);save.disabled=false;}};
+   const toggle=document.createElement("button");toggle.type="button";toggle.className="secondary";toggle.textContent=account.is_active?"إيقاف الحساب":"تفعيل الحساب";
+   toggle.onclick=async()=>{toggle.disabled=true;try{await call("set_active",{account_id:account.id,active:!account.is_active});say("تم تحديث حالة الحساب.");await loadAccounts();}catch(e){say(e.message,true);toggle.disabled=false;}};
+   const reset=document.createElement("button");reset.type="button";reset.className="secondary";reset.textContent="تغيير كلمة المرور";
+   reset.onclick=async()=>{const password=prompt("أدخل كلمة المرور الجديدة (8 أحرف على الأقل):");if(password===null)return;if(password.length<8||password.length>72){say("كلمة المرور يجب أن تكون من 8 إلى 72 حرفًا.",true);return;}if(!confirm("تأكيد تغيير كلمة مرور "+account.username+"؟"))return;try{await call("set_password",{account_id:account.id,password});say("تم تغيير كلمة المرور بنجاح.");}catch(e){say(e.message,true);}};
+   const actions=document.createElement("div");actions.className="actions";actions.append(select,save,toggle,reset);
+   card.append(title,branchInfo,actions);$("accounts").append(card);
+  });
+  updateCapacity();
+ }catch(e){$("accounts").textContent=e.message;say(e.message,true);}
+}
+async function loadRestaurant(){
+ fillBranches();await loadAccounts();
+}
+$("restaurant").addEventListener("change",loadRestaurant);
+$("branch").addEventListener("change",updateCapacity);
+$("createForm").addEventListener("submit",async e=>{
+ e.preventDefault();$("createButton").disabled=true;
+ try{
+  await call("create",{branch_id:$("branch").value,username:$("username").value.trim().toLowerCase(),password:$("password").value});
+  $("createForm").reset();say("تم إنشاء حساب الكاشير بنجاح.");await loadAccounts();
+ }catch(error){say(error.message,true);updateCapacity();}
+});
+$("backButton").onclick=()=>location.href="owner.html";
+$("logoutButton").onclick=async()=>{await client.auth.signOut();location.href="owner.html";};
+async function init(){
+ if(!client){say("تعذر تحميل إعدادات الاتصال. تحقق من config.js.",true);return;}
+ const {data,error}=await client.auth.getSession();
+ if(error||!data.session){say("انتهت جلسة الدخول. سجل الدخول من لوحة المالك.",true);return;}
+ const {data:idsData,error:idsError}=await client.rpc("my_restaurants");
+ if(idsError)throw idsError;
+ const ids=(idsData||[]).map(x=>typeof x==="string"?x:x.restaurant_id).filter(Boolean);
+ const {data:userData,error:userError}=await client.auth.getUser();if(userError||!userData.user)throw new Error("تعذر التحقق من الحساب.");
+ const {data:staff,error:staffError}=await client.from("staff").select("restaurant_id,role").eq("user_id",userData.user.id).in("restaurant_id",ids);
+ if(staffError)throw staffError;
+ const allowed=(staff||[]).filter(s=>["owner","manager"].includes(s.role)).map(s=>s.restaurant_id);
+ if(!allowed.length)throw new Error("هذه الصفحة مخصصة لمالك المطعم أو مديره.");
+ const [r,b]=await Promise.all([
+  client.from("restaurants").select("id,name,management_mode").in("id",allowed),
+  client.from("branches").select("id,restaurant_id,name").in("restaurant_id",allowed)
+ ]);
+ if(r.error)throw r.error;if(b.error)throw b.error;
+ restaurants=r.data||[];branches=b.data||[];
+ const select=$("restaurant");restaurants.forEach(item=>{const o=document.createElement("option");o.value=item.id;o.textContent=item.name;select.append(o);});
+ if(initialRestaurant&&restaurants.some(x=>x.id===initialRestaurant))select.value=initialRestaurant;
+ if(restaurants.find(x=>x.id===select.value)?.management_mode==="managed_by_raneen")throw new Error("هذا المطعم تحت إدارة فريق رنين.");
+ $("app").hidden=false;$("accountsSection").hidden=false;await loadRestaurant();say("تم التحقق من صلاحية الحساب.");
+}
+init().catch(e=>say(e.message||"تعذر تشغيل الصفحة.",true));
+})();
+</script>
+</body>
+</html>
