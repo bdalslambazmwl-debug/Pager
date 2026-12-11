@@ -100,7 +100,7 @@ begin
   ) then
     raise exception 'Migration stopped: a branch already has more than two cashier staff assignments; resolve the assignments before migration';
   end if;
-end $;
+end $$;
 
 insert into public.cashier_accounts
   (username, restaurant_id, branch_id, user_id, is_active)
