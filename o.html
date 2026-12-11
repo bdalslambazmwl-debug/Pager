@@ -103,13 +103,27 @@ function render(o){
   }else if(soundEnabled){$('snd').textContent='التنبيه الصوتي مفعّل';}
 }
 async function poll(){
+  if(!t){
+    $('n').textContent='—';
+    $('s').textContent='رابط المتابعة غير مكتمل. امسح رمز QR مرة أخرى.';
+    $('googleReview').hidden=true;
+    return;
+  }
   try{
     const r=await fetch(U+'/rest/v1/rpc/customer_invoice_status_by_token',{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify({t})});
-    const d=await r.json();render(Array.isArray(d)?(d[0]||null):d);
-  }catch(e){}
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    const d=await r.json();
+    render(Array.isArray(d)?(d[0]||null):d);
+  }catch(e){
+    if(!last){
+      $('n').textContent='—';
+      $('s').textContent='تعذر الاتصال لتحديث حالة الطلب. تحقق من الإنترنت ثم أعد المحاولة.';
+    }
+  }
 }
 
-loadGoogleReviewUrl();poll();setInterval(poll,3000);
+if(t){loadGoogleReviewUrl();poll();setInterval(poll,3000);}
+else poll();
 </script>
 </body>
 </html>
