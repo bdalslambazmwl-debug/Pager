@@ -43,7 +43,7 @@ select
   coalesce(
     jsonb_agg(jsonb_build_object(
       'restaurant_id', branch_counts.restaurant_id,
-      'branch_id', branch_count(to_jsonb(s)->>'branch_id'),
+      'branch_id', branch_counts.branch_id,
       'branch_name', branch_counts.branch_name,
       'cashier_count', branch_counts.cashier_count,
       'exceeds_two_cashier_limit', branch_counts.cashier_count > 2
