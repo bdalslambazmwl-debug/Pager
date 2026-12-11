@@ -32,6 +32,32 @@ select
 union all
 
 select
+  'rls_table_status' as section,
+  coalesce(
+    jsonb_agg(jsonb_build_object(
+      'table_name', t.table_name,
+      'exists', c.oid is not null,
+      'rls_enabled', coalesce(c.relrowsecurity, false),
+      'force_rls', coalesce(c.relforcerowsecurity, false)
+    ) order by t.table_name),
+    '[]'::jsonb
+  ) as details
+from (values
+  ('restaurants'),
+  ('branches'),
+  ('staff'),
+  ('orders'),
+  ('order_items'),
+  ('menu_categories'),
+  ('menu_items'),
+  ('cashier_accounts')
+) as t(table_name)
+left join pg_class c
+  on c.oid = to_regclass('public.' || t.table_name)
+
+union all
+
+select
   'constraints' as section,
   coalesce(
     jsonb_agg(jsonb_build_object(
@@ -73,7 +99,7 @@ from pg_policies
 where schemaname = 'public'
   and tablename in (
     'branches', 'orders', 'order_items',
-    'menu_categories', 'menu_items', 'restaurants', 'staff'
+    'menu_categories', 'menu_items', 'restaurants', 'staff', 'cashier_accounts'
   )
 
 union all
