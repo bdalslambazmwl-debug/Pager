@@ -138,6 +138,49 @@ $is_active_cashier$;
 revoke all on function public.is_active_cashier_for_branch(uuid, uuid) from public, anon;
 grant execute on function public.is_active_cashier_for_branch(uuid, uuid) to authenticated;
 
+
+-- Enforce cashier-only mode at the database boundary as well as in the UI.
+-- Online/customer order RPCs cannot create orders for a cashier-only restaurant.
+-- The only permitted insert shape is a zero-total invoice order by an active
+-- cashier assigned to the exact branch (used by create_cashier_only_order).
+create or replace function public.guard_cashier_only_order_insert()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $guard_cashier_only$
+declare
+  v_system_mode text;
+begin
+  select r.system_mode
+    into v_system_mode
+  from public.restaurants r
+  where r.id = new.restaurant_id;
+
+  if v_system_mode = 'cashier_only' then
+    if auth.uid() is null
+       or new.branch_id is null
+       or new.invoice_number is null
+       or new.total_amount <> 0
+       or new.status <> 'preparing'
+       or not public.is_active_cashier_for_branch(new.restaurant_id, new.branch_id)
+    then
+      raise exception 'This restaurant accepts new orders from its assigned active cashier only';
+    end if;
+  end if;
+
+  return new;
+end;
+$guard_cashier_only$;
+
+revoke all on function public.guard_cashier_only_order_insert() from public, anon, authenticated;
+
+drop trigger if exists guard_cashier_only_order_insert on public.orders;
+create trigger guard_cashier_only_order_insert
+before insert on public.orders
+for each row
+execute function public.guard_cashier_only_order_insert();
+
 -- Branch visibility: owners/managers see all restaurant branches; cashiers see only theirs.
 drop policy if exists b_all on public.branches;
 drop policy if exists branches_staff_read on public.branches;
