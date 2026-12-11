@@ -161,8 +161,8 @@ begin
     if auth.uid() is null
        or new.branch_id is null
        or new.invoice_number is null
-       or new.total_amount <> 0
-       or new.status <> 'preparing'
+       or new.total_amount is distinct from 0
+       or new.status is distinct from 'preparing'
        or not public.is_active_cashier_for_branch(new.restaurant_id, new.branch_id)
     then
       raise exception 'This restaurant accepts new orders from its assigned active cashier only';
