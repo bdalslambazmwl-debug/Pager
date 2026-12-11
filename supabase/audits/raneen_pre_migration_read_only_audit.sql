@@ -1,0 +1,82 @@
+-- Raneen pre-migration audit (READ ONLY).
+-- Run this BEFORE either production-preparation migration, against STAGING first.
+-- It only reads schema and data. It does not insert, update, delete, or alter anything.
+-- Review cashier rows with missing/wrong branches and the complete policy list before proceeding.
+
+select
+  'cashier_branch_assignments' as section,
+  coalesce(
+    jsonb_agg(jsonb_build_object(
+      'user_id', s.user_id,
+      'restaurant_id', s.restaurant_id,
+      'branch_id', s.branch_id,
+      'branch_exists_for_restaurant', b.id is not null
+    ) order by s.restaurant_id, s.user_id),
+    '[]'::jsonb
+  ) as details
+from public.staff s
+left join public.branches b
+  on b.id = s.branch_id
+ and b.restaurant_id = s.restaurant_id
+where s.role = 'cashier'
+
+union all
+
+select
+  'cashier_assignment_summary' as section,
+  jsonb_build_object(
+    'total_cashier_staff', count(*),
+    'cashiers_without_branch', count(*) filter (where s.branch_id is null),
+    'cashiers_with_wrong_or_missing_branch',
+      count(*) filter (where s.branch_id is not null and b.id is null)
+  ) as details
+from public.staff s
+left join public.branches b
+  on b.id = s.branch_id
+ and b.restaurant_id = s.restaurant_id
+where s.role = 'cashier'
+
+union all
+
+select
+  'orders_branch_integrity' as section,
+  jsonb_build_object(
+    'orders_with_null_branch', count(*) filter (where o.branch_id is null),
+    'orders_with_wrong_or_missing_restaurant_branch',
+      count(*) filter (where o.branch_id is not null and b.id is null)
+  ) as details
+from public.orders o
+left join public.branches b
+  on b.id = o.branch_id
+ and b.restaurant_id = o.restaurant_id
+
+union all
+
+select
+  'existing_rls_policies' as section,
+  coalesce(
+    jsonb_agg(jsonb_build_object(
+      'table_name', tablename,
+      'policy_name', policyname,
+      'command', cmd,
+      'roles', roles,
+      'using', qual,
+      'with_check', with_check
+    ) order by tablename, policyname),
+    '[]'::jsonb
+  ) as details
+from pg_policies
+where schemaname = 'public'
+  and tablename in (
+    'branches', 'orders', 'order_items',
+    'menu_categories', 'menu_items', 'restaurants', 'staff'
+  )
+
+union all
+
+select
+  'legacy_cashier_index' as section,
+  jsonb_build_object(
+    'old_one_cashier_per_restaurant_index_exists',
+    to_regclass('public.staff_one_cashier_per_restaurant') is not null
+  ) as details;
