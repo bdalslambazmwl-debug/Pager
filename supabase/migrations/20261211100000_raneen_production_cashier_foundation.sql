@@ -121,6 +121,25 @@ set restaurant_id = excluded.restaurant_id,
     branch_id = excluded.branch_id,
     is_active = true;
 
+-- Fail safely if any existing cashier staff record was not explicitly mapped
+-- to a branch and represented in the private cashier registry. This prevents
+-- the new login flow from silently locking out legacy cashiers after rollout.
+do $
+begin
+  if exists (
+    select 1
+    from public.staff s
+    left join public.cashier_accounts ca
+      on ca.user_id = s.user_id
+     and ca.restaurant_id = s.restaurant_id
+     and ca.branch_id = s.branch_id
+    where s.role = 'cashier'
+      and (s.branch_id is null or ca.user_id is null)
+  ) then
+    raise exception 'Migration stopped: one or more existing cashier accounts still need an explicit branch assignment and cashier_accounts record';
+  end if;
+end $;
+
 alter table public.cashier_accounts enable row level security;
 revoke all on public.cashier_accounts from anon, authenticated;
 
