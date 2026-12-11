@@ -58,13 +58,14 @@ header button{width:auto;margin:0;padding:8px 14px}
     <div id="createOrderMessage" class="invoice-hint"></div>
   </section>
   <button id="soundToggle" type="button">تفعيل التنبيه الصوتي</button>
+  <div id="loadMessage" class="invoice-hint" role="status" aria-live="polite"></div>
   <div id="list"></div>
 </section>
 </main>
 <div id="m" class="hide"><div><span id="mLabel">رقم الفاتورة</span><b id="mn"></b><span id="mq"></span><small id="ml"></small><button id="mc" class="p">إغلاق</button></div></div>
 <script>
 const U=CFG.url,K=CFG.key,$=i=>document.getElementById(i);
-let S=JSON.parse(localStorage.getItem('sess')||'null'),ctx=null,tm=null,orders=[],branchList=[],knownOrderStatuses=null,soundEnabled=false,audioCtx=null;
+let S=JSON.parse(localStorage.getItem('sess')||'null'),ctx=null,tm=null,orders=[],branchList=[],knownOrderStatuses=null,soundEnabled=false,audioCtx=null,loadSequence=0;
 const show=v=>{$('login').classList.toggle('hide',v!=='login');$('app').classList.toggle('hide',v!=='app')};
 async function tok(g,d){
   const r=await fetch(U+'/auth/v1/token?grant_type='+g,{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify(d)});
@@ -106,6 +107,7 @@ $('branchSelect').onchange=()=>{
   if(!selected)return;
   ctx.bid=selected.id;localStorage.setItem('pager-cashier-branch:'+ctx.rid,ctx.bid);$('bn').textContent=selected.name;
   knownOrderStatuses=null;orders=[];$('list').innerHTML='<p class="empty">جاري تحميل طلبات هذا الفرع...</p>';
+  $('loadMessage').textContent='';
   load();
 };
 function enableAudio(){if(!audioCtx)audioCtx=new(window.AudioContext||window.webkitAudioContext)();return audioCtx}
@@ -137,8 +139,12 @@ $('soundToggle').onclick=async()=>{
   }
 };
 async function load(){
+  if(!ctx)return;
+  const requestId=++loadSequence;
+  const branchId=ctx.bid;
   try{
-    const latest=await api('/rest/v1/orders?select=id,number,invoice_number,token,status,total_amount,table_number,customer_phone&branch_id=eq.'+ctx.bid+'&status=in.(preparing,ready)&order=number.desc');
+    const latest=await api('/rest/v1/orders?select=id,number,invoice_number,token,status,total_amount,table_number,customer_phone&branch_id=eq.'+branchId+'&status=in.(preparing,ready)&order=number.desc');
+    if(requestId!==loadSequence||!ctx||ctx.bid!==branchId)return;
     if(knownOrderStatuses===null){knownOrderStatuses=new Map(latest.map(o=>[o.id,o.status]));}
     else {
       const becameReady=latest.some(o=>o.status==='ready'&&knownOrderStatuses.get(o.id)==='preparing');
@@ -149,8 +155,13 @@ async function load(){
     await Promise.all(orders.map(async o=>{
       try{o.items=await api('/rest/v1/order_items?select=item_name,quantity,line_total&order_id=eq.'+o.id)}catch(e){o.items=[];o.itemsError=true}
     }));
+    if(requestId!==loadSequence||!ctx||ctx.bid!==branchId)return;
+    $('loadMessage').textContent='';
     draw();
-  }catch(e){}
+  }catch(e){
+    if(requestId!==loadSequence)return;
+    $('loadMessage').textContent='تعذر تحديث الطلبات: '+(e.message||'تحقق من الاتصال ثم أعد المحاولة.');
+  }
 }
 $('createInvoiceOrder').onclick=async()=>{
   const invoice=$('newInvoiceNumber').value.trim();
