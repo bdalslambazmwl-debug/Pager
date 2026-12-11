@@ -105,7 +105,7 @@ set restaurant_id = excluded.restaurant_id,
 -- Fail safely if any existing cashier staff record was not explicitly mapped
 -- to a branch and represented in the private cashier registry. This prevents
 -- the new login flow from silently locking out legacy cashiers after rollout.
-do $
+do $$
 begin
   if exists (
     select 1
@@ -119,7 +119,7 @@ begin
   ) then
     raise exception 'Migration stopped: one or more existing cashier accounts still need an explicit branch assignment and cashier_accounts record';
   end if;
-end $;
+end $$;
 
 alter table public.cashier_accounts enable row level security;
 revoke all on public.cashier_accounts from anon, authenticated;
