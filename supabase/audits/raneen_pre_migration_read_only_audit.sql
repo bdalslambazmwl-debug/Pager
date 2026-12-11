@@ -39,6 +39,27 @@ where s.role = 'cashier'
 union all
 
 select
+  'cashier_count_per_branch' as section,
+  coalesce(
+    jsonb_agg(jsonb_build_object(
+      'restaurant_id', b.restaurant_id,
+      'branch_id', b.id,
+      'branch_name', b.name,
+      'cashier_count', count(s.user_id),
+      'exceeds_two_cashier_limit', count(s.user_id) > 2
+    ) order by b.restaurant_id, b.name),
+    '[]'::jsonb
+  ) as details
+from public.branches b
+left join public.staff s
+  on s.branch_id = b.id
+ and s.restaurant_id = b.restaurant_id
+ and s.role = 'cashier'
+group by b.restaurant_id
+
+union all
+
+select
   'orders_branch_integrity' as section,
   jsonb_build_object(
     'orders_with_null_branch', count(*) filter (where o.branch_id is null),
