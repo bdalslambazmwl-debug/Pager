@@ -521,6 +521,13 @@ async function loadDashboard() {
   restaurants = data || [];
   $("restaurantSelect").replaceChildren();
 
+  if (!restaurants.length) {
+    $("dashboard").hidden = true;
+    $("description").textContent = "لا توجد بيانات مطاعم متاحة لهذا الحساب.";
+    message("لم يتم العثور على مطعم مرتبط بصلاحيات هذا الحساب.");
+    return;
+  }
+
   restaurants.forEach(restaurant => {
     const option = document.createElement("option");
     option.value = restaurant.id;
