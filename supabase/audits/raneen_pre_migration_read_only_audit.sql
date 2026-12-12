@@ -138,6 +138,7 @@ select
 from (values
   ('restaurants','id', false),
   ('restaurants','system_mode', false),
+  ('restaurants','management_mode', true),
   ('restaurants','google_review_url', false),
   ('branches','id', false),
   ('branches','restaurant_id', false),
@@ -145,6 +146,7 @@ from (values
   ('staff','user_id', false),
   ('staff','restaurant_id', false),
   ('staff','role', false),
+  ('staff','branch_id', true),
   ('orders','id', false),
   ('orders','restaurant_id', false),
   ('orders','branch_id', false),
@@ -155,7 +157,6 @@ from (values
   ('order_items','order_id', false),
   ('menu_categories','restaurant_id', false),
   ('menu_items','restaurant_id', false)
-
 ) as expected(table_name, column_name, added_by_first_migration)
 left join information_schema.columns c
   on c.table_schema = 'public'
