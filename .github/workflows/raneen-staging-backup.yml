@@ -28,12 +28,34 @@ jobs:
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v1
 
-      - name: Create logical database dumps
+      - name: Build database URL safely
         env:
-          SUPABASE_DB_URL: ${{ secrets.RANEEN_STAGING_DATABASE_URL }}
+          DB_URL_TEMPLATE: ${{ secrets.RANEEN_STAGING_DATABASE_URL }}
+          DB_PASSWORD: ${{ secrets.RANEEN_STAGING_DATABASE_PASSWORD }}
         run: |
           set -euo pipefail
-          test -n "$SUPABASE_DB_URL" || { echo "Missing RANEEN_STAGING_DATABASE_URL secret."; exit 1; }
+          test -n "$DB_URL_TEMPLATE" || { echo "Missing RANEEN_STAGING_DATABASE_URL secret."; exit 1; }
+          test -n "$DB_PASSWORD" || { echo "Missing RANEEN_STAGING_DATABASE_PASSWORD secret."; exit 1; }
+          python3 - <<'PY'
+          import os
+          from urllib.parse import quote
+          template = os.environ["DB_URL_TEMPLATE"]
+          password = os.environ["DB_PASSWORD"]
+          marker = "[YOUR-PASSWORD]"
+          if marker not in template:
+              raise SystemExit("Database URL secret must contain [YOUR-PASSWORD] instead of an actual password.")
+          if template.count(marker) != 1:
+              raise SystemExit("Database URL template must contain the password placeholder exactly once.")
+          if not template.startswith("postgresql://"):
+              raise SystemExit("Database URL template must start with postgresql://")
+          url = template.replace(marker, quote(password, safe=""))
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
+              f.write("SUPABASE_DB_URL=" + url + "\n")
+          PY
+
+      - name: Create logical database dumps
+        run: |
+          set -euo pipefail
           mkdir -p backup
           supabase db dump --db-url "$SUPABASE_DB_URL" --role-only -f backup/roles.sql
           supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/schema.sql
