@@ -1,0 +1,106 @@
+name: Raneen Staging Restore Test
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_restore:
+        description: "Type RESTORE-STAGING to restore the saved backup into Staging only"
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  restore-staging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Validate explicit Staging confirmation
+        env:
+          CONFIRM_RESTORE: ${{ inputs.confirm_restore }}
+        run: |
+          set -euo pipefail
+          CONFIRM_RESTORE="$(printf '%s' "$CONFIRM_RESTORE" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+          test "$CONFIRM_RESTORE" = "RESTORE-STAGING" || { echo "Restore blocked: type RESTORE-STAGING."; exit 1; }
+
+      - name: Download the verified encrypted backup artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: raneen-staging-encrypted-backup
+          repository: bdalslambazmwl-debug/Pager
+          run-id: 49026227001
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: downloaded
+
+      - name: Verify checksum and decrypt backup
+        env:
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.RANEEN_BACKUP_ENCRYPTION_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$BACKUP_ENCRYPTION_KEY" || { echo "Missing backup encryption key secret."; exit 1; }
+          test -s downloaded/raneen-staging-backup.tar.gz.enc
+          test -s downloaded/raneen-staging-backup.sha256
+          (cd downloaded && sha256sum -c raneen-staging-backup.sha256)
+          openssl enc -d -aes-256-cbc -pbkdf2 -salt \
+            -in downloaded/raneen-staging-backup.tar.gz.enc \
+            -out raneen-staging-backup.tar.gz \
+            -pass env:BACKUP_ENCRYPTION_KEY
+          mkdir -p restore
+          tar -xzf raneen-staging-backup.tar.gz -C restore
+          test -s restore/backup/roles.sql
+          test -s restore/backup/schema.sql
+          test -s restore/backup/data.sql
+          echo "Encrypted backup verified and decrypted; all three SQL dump files are present."
+
+      - name: Build and strictly validate Staging database URL
+        env:
+          DB_URL_TEMPLATE: ${{ secrets.RANEEN_STAGING_DATABASE_URL }}
+          DB_PASSWORD: ${{ secrets.RANEEN_STAGING_DATABASE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$DB_URL_TEMPLATE" || { echo "Missing RANEEN_STAGING_DATABASE_URL secret."; exit 1; }
+          test -n "$DB_PASSWORD" || { echo "Missing RANEEN_STAGING_DATABASE_PASSWORD secret."; exit 1; }
+          python3 - <<'PY'
+          import os
+          from urllib.parse import quote
+          template = os.environ["DB_URL_TEMPLATE"]
+          password = os.environ["DB_PASSWORD"]
+          marker = "[YOUR-PASSWORD]"
+          if template.count(marker) != 1:
+              raise SystemExit("Database URL must contain the password placeholder exactly once.")
+          if "postgres.kzgwggoiymsuyypgpbcf@" not in template:
+              raise SystemExit("Safety stop: URL is not the known Raneen Staging database user.")
+          if "aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres" not in template:
+              raise SystemExit("Safety stop: URL is not the known Raneen Staging pooler endpoint.")
+          if "vssbdzwvztgvwlxbsjym" in template:
+              raise SystemExit("Safety stop: production project URL is forbidden.")
+          url = template.replace(marker, quote(password, safe=""))
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
+              f.write("SUPABASE_DB_URL=" + url + "\n")
+          PY
+
+      - name: Restore roles, schema, and data into Staging only
+        run: |
+          set -euo pipefail
+          docker run --rm --network host \
+            -e SUPABASE_DB_URL \
+            -v "$PWD/restore/backup:/backup:ro" \
+            postgres:17.12 \
+            psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f /backup/roles.sql
+          docker run --rm --network host \
+            -e SUPABASE_DB_URL \
+            -v "$PWD/restore/backup:/backup:ro" \
+            postgres:17.12 \
+            psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f /backup/schema.sql
+          docker run --rm --network host \
+            -e SUPABASE_DB_URL \
+            -v "$PWD/restore/backup:/backup:ro" \
+            postgres:17.12 \
+            psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f /backup/data.sql
+
+      - name: Remove decrypted temporary files
+        if: always()
+        run: |
+          rm -rf downloaded restore raneen-staging-backup.tar.gz
