@@ -133,6 +133,22 @@ jobs:
             verify/backup/schema.sql > verify/backup/schema-test.sql
           psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
           CREATE SCHEMA IF NOT EXISTS vault AUTHORIZATION postgres;
+          -- The logical dump contains application foreign keys to Supabase Auth.
+          -- Auth itself is a managed service and is not part of this vanilla-Postgres test.
+          -- Provide only the minimal referenced identity table in this disposable database.
+          CREATE SCHEMA IF NOT EXISTS auth AUTHORIZATION postgres;
+          CREATE TABLE IF NOT EXISTS auth.users (
+            id uuid PRIMARY KEY
+          );
+          -- Minimal auth helper functions allow restored RLS policies to be parsed.
+          CREATE OR REPLACE FUNCTION auth.uid()
+          RETURNS uuid
+          LANGUAGE sql STABLE
+          AS $ SELECT NULL::uuid $;
+          CREATE OR REPLACE FUNCTION auth.role()
+          RETURNS text
+          LANGUAGE sql STABLE
+          AS $ SELECT current_setting('request.jwt.claim.role', true) $;
           SQL
 
       - name: Restore roles, schema, and data into disposable PostgreSQL
