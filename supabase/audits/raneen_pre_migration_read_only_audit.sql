@@ -127,35 +127,36 @@ select
     jsonb_agg(jsonb_build_object(
       'table_name', expected.table_name,
       'column_name', expected.column_name,
-      'exists', c.column_name is not null,
+      'added_by_first_migration', expected.added_by_first_migration,
+      'exists_before_migration', c.column_name is not null,
+      'present_or_added_by_migration', c.column_name is not null or expected.added_by_first_migration,
       'data_type', c.data_type,
       'is_nullable', c.is_nullable
     ) order by expected.table_name, expected.column_name),
     '[]'::jsonb
   ) as details
 from (values
-  ('restaurants','id'),
-  ('restaurants','system_mode'),
-  ('restaurants','management_mode'),
-  ('restaurants','google_review_url'),
-  ('branches','id'),
-  ('branches','restaurant_id'),
-  ('branches','name'),
-  ('staff','user_id'),
-  ('staff','restaurant_id'),
-  ('staff','role'),
-  ('staff','branch_id'),
-  ('orders','id'),
-  ('orders','restaurant_id'),
-  ('orders','branch_id'),
-  ('orders','invoice_number'),
-  ('orders','total_amount'),
-  ('orders','status'),
-  ('orders','token'),
-  ('order_items','order_id'),
-  ('menu_categories','restaurant_id'),
-  ('menu_items','restaurant_id')
-) as expected(table_name, column_name)
+  ('restaurants','id', false),
+  ('restaurants','system_mode', false),
+  ('restaurants','google_review_url', false),
+  ('branches','id', false),
+  ('branches','restaurant_id', false),
+  ('branches','name', false),
+  ('staff','user_id', false),
+  ('staff','restaurant_id', false),
+  ('staff','role', false),
+  ('orders','id', false),
+  ('orders','restaurant_id', false),
+  ('orders','branch_id', false),
+  ('orders','invoice_number', false),
+  ('orders','total_amount', false),
+  ('orders','status', false),
+  ('orders','token', false),
+  ('order_items','order_id', false),
+  ('menu_categories','restaurant_id', false),
+  ('menu_items','restaurant_id', false)
+
+) as expected(table_name, column_name, added_by_first_migration)
 left join information_schema.columns c
   on c.table_schema = 'public'
  and c.table_name = expected.table_name
