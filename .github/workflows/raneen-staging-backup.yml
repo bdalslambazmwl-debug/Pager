@@ -49,9 +49,9 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$BACKUP_ENCRYPTION_KEY" || { echo "Missing RANEEN_BACKUP_ENCRYPTION_KEY secret."; exit 1; }
-          openssl enc -aes-256-cbc -pbkdf2 -salt \\
-            -in raneen-staging-backup.tar.gz \\
-            -out raneen-staging-backup.tar.gz.enc \\
+          openssl enc -aes-256-cbc -pbkdf2 -salt \
+            -in raneen-staging-backup.tar.gz \
+            -out raneen-staging-backup.tar.gz.enc \
             -pass env:BACKUP_ENCRYPTION_KEY
           sha256sum raneen-staging-backup.tar.gz.enc > raneen-staging-backup.sha256
           rm -rf backup raneen-staging-backup.tar.gz
