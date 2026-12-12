@@ -107,4 +107,77 @@ select
   jsonb_build_object(
     'old_one_cashier_per_restaurant_index_exists',
     to_regclass('public.staff_one_cashier_per_restaurant') is not null
-  ) as details;
+  ) as details
+
+union all
+
+select
+  'database_version' as section,
+  jsonb_build_object(
+    'version', current_setting('server_version'),
+    'server_version_num', current_setting('server_version_num')::integer,
+    'supports_column_list_set_null', current_setting('server_version_num')::integer >= 150000
+  ) as details
+
+union all
+
+select
+  'required_columns' as section,
+  coalesce(
+    jsonb_agg(jsonb_build_object(
+      'table_name', expected.table_name,
+      'column_name', expected.column_name,
+      'exists', c.column_name is not null,
+      'data_type', c.data_type,
+      'is_nullable', c.is_nullable
+    ) order by expected.table_name, expected.column_name),
+    '[]'::jsonb
+  ) as details
+from (values
+  ('restaurants','id'),
+  ('restaurants','system_mode'),
+  ('restaurants','management_mode'),
+  ('restaurants','google_review_url'),
+  ('branches','id'),
+  ('branches','restaurant_id'),
+  ('branches','name'),
+  ('staff','user_id'),
+  ('staff','restaurant_id'),
+  ('staff','role'),
+  ('staff','branch_id'),
+  ('orders','id'),
+  ('orders','restaurant_id'),
+  ('orders','branch_id'),
+  ('orders','invoice_number'),
+  ('orders','total_amount'),
+  ('orders','status'),
+  ('orders','token'),
+  ('order_items','order_id'),
+  ('menu_categories','restaurant_id'),
+  ('menu_items','restaurant_id')
+) as expected(table_name, column_name)
+left join information_schema.columns c
+  on c.table_schema = 'public'
+ and c.table_name = expected.table_name
+ and c.column_name = expected.column_name
+
+union all
+
+select
+  'existing_relevant_constraints' as section,
+  coalesce(
+    jsonb_agg(jsonb_build_object(
+      'table_name', t.relname,
+      'constraint_name', c.conname,
+      'type', c.contype,
+      'validated', c.convalidated,
+      'definition', pg_get_constraintdef(c.oid)
+    ) order by t.relname, c.conname),
+    '[]'::jsonb
+  ) as details
+from pg_constraint c
+join pg_class t on t.oid = c.conrelid
+join pg_namespace n on n.oid = t.relnamespace
+where n.nspname = 'public'
+  and t.relname in ('restaurants','branches','staff','orders')
+;
