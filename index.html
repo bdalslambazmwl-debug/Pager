@@ -41,16 +41,15 @@ header button{width:auto;margin:0;padding:8px 14px}
 <main>
 <section id="login" class="hide">
   <h1>دخول الكاشير</h1>
-  <input id="em" type="email" placeholder="البريد الإلكتروني" autocomplete="username">
+  <input id="em" type="text" placeholder="اسم المستخدم أو البريد الإلكتروني" autocomplete="username" autocapitalize="none" spellcheck="false">
   <input id="pw" type="password" placeholder="كلمة المرور" autocomplete="current-password">
   <button class="p" id="go">دخول</button>
-  <button type="button" id="forgot">نسيت كلمة المرور؟ إرسال رابط استعادة</button>
+  <p style="font-size:13px;color:#5d6a64;margin-top:12px">إذا نسيت كلمة المرور، تواصل مع مالك المطعم لإعادة تعيينها.</p>
   <div class="err" id="err"></div>
 </section>
 <section id="app" class="hide">
   <header><div><strong id="rn"></strong><br><small id="bn"></small></div><button id="out">خروج</button></header>
-  <label for="branchSelect">اختر الفرع</label>
-  <select id="branchSelect" style="font:inherit;border:1px solid var(--line);border-radius:10px;padding:14px;width:100%;margin-top:10px;background:#fff"></select>
+  <div id="branchFixed" style="margin-top:8px;color:#5d6a64"></div>
   <section id="cashierOnlyCreate" class="hide" style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:12px">
     <strong>إنشاء طلب برقم فاتورة POS</strong>
     <input id="newInvoiceNumber" type="text" maxlength="80" autocomplete="off" placeholder="أدخل رقم الفاتورة" style="box-sizing:border-box;width:100%;padding:12px;margin:8px 0;border:1px solid var(--line);border-radius:9px;font:inherit">
@@ -65,7 +64,7 @@ header button{width:auto;margin:0;padding:8px 14px}
 <div id="m" class="hide"><div><span id="mLabel">رقم الفاتورة</span><b id="mn"></b><span id="mq"></span><small id="ml"></small><button id="mc" class="p">إغلاق</button></div></div>
 <script>
 const U=CFG.url,K=CFG.key,$=i=>document.getElementById(i);
-let S=JSON.parse(localStorage.getItem('sess')||'null'),ctx=null,tm=null,orders=[],branchList=[],knownOrderStatuses=null,soundEnabled=false,audioCtx=null,loadSequence=0;
+let S=JSON.parse(localStorage.getItem('sess')||'null'),ctx=null,tm=null,orders=[],completedOrders=[],knownOrderStatuses=null,soundEnabled=false,audioCtx=null,loadSequence=0;
 const show=v=>{$('login').classList.toggle('hide',v!=='login');$('app').classList.toggle('hide',v!=='app')};
 async function tok(g,d){
   const r=await fetch(U+'/auth/v1/token?grant_type='+g,{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify(d)});
@@ -74,7 +73,7 @@ async function tok(g,d){
   S={access_token:j.access_token,refresh_token:j.refresh_token,exp:Math.floor(Date.now()/1000)+j.expires_in};
   localStorage.setItem('sess',JSON.stringify(S));
 }
-function out(){S=null;localStorage.removeItem('sess');clearInterval(tm);show('login')}
+function out(){loadSequence++;S=null;ctx=null;orders=[];completedOrders=[];localStorage.removeItem('sess');clearInterval(tm);show('login')}
 async function api(p,o={}){
   if(S.exp-60<Date.now()/1000){try{await tok('refresh_token',{refresh_token:S.refresh_token})}catch(e){out();throw e}}
   const r=await fetch(U+p,{...o,headers:{apikey:K,Authorization:'Bearer '+S.access_token,'Content-Type':'application/json',...(o.headers||{})}});
@@ -85,31 +84,22 @@ async function api(p,o={}){
 async function start(){
   try{
     const me=await api('/auth/v1/user');
-    const st=await api('/rest/v1/staff?select=restaurant_id,role,restaurants(name,system_mode)&user_id=eq.'+encodeURIComponent(me.id)+'&role=eq.cashier&limit=1');
+    const st=await api('/rest/v1/staff?select=restaurant_id,branch_id,role,restaurants(name,system_mode)&user_id=eq.'+encodeURIComponent(me.id)+'&role=eq.cashier&limit=1');
     if(!st.length || st[0].role!=='cashier')throw new Error('هذا الحساب غير مخصص لدخول الكاشير');
-    branchList=await api('/rest/v1/branches?select=id,name&restaurant_id=eq.'+st[0].restaurant_id+'&order=created_at.asc');
-    if(!branchList.length)throw new Error('لا يوجد فرع لهذا المطعم');
-    ctx={rid:st[0].restaurant_id,bid:branchList[0].id,mode:st[0].restaurants.system_mode||'online_cashier'};
+    if(!st[0].branch_id)throw new Error('حسابك غير مرتبط بفرع. اطلب من مالك المطعم تعيين فرعك.');
+    const branchRows=await api('/rest/v1/branches?select=id,name&id=eq.'+st[0].branch_id+'&restaurant_id=eq.'+st[0].restaurant_id+'&limit=1');
+    if(!branchRows.length)throw new Error('تعذر العثور على الفرع المرتبط بحسابك');
+    ctx={rid:st[0].restaurant_id,bid:st[0].branch_id,mode:st[0].restaurants.system_mode||'online_cashier'};
     $('cashierOnlyCreate').classList.toggle('hide',ctx.mode!=='cashier_only');
-    const savedBranch=localStorage.getItem('pager-cashier-branch:'+ctx.rid);
-    if(branchList.some(x=>x.id===savedBranch))ctx.bid=savedBranch;
     soundEnabled=localStorage.getItem('pager-cashier-sound:'+ctx.rid)==='1';
     $('rn').textContent=st[0].restaurants.name;
-    $('branchSelect').innerHTML=branchList.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join('');
-    $('branchSelect').value=ctx.bid;
-    $('bn').textContent=(branchList.find(x=>x.id===ctx.bid)||branchList[0]).name;
+    $('bn').textContent=branchRows[0].name;
+    $('branchFixed').textContent='الفرع المخصص لحسابك: '+branchRows[0].name;
     $('soundToggle').textContent=soundEnabled?'التنبيه محفوظ — اضغط لتشغيل الصوت':'تفعيل التنبيه الصوتي';
     show('app');load();clearInterval(tm);tm=setInterval(load,4000);
   }catch(e){$('err').textContent=e.message;show('login')}
 }
-$('branchSelect').onchange=()=>{
-  const selected=branchList.find(x=>x.id===$('branchSelect').value);
-  if(!selected)return;
-  ctx.bid=selected.id;localStorage.setItem('pager-cashier-branch:'+ctx.rid,ctx.bid);$('bn').textContent=selected.name;
-  knownOrderStatuses=null;orders=[];$('list').innerHTML='<p class="empty">جاري تحميل طلبات هذا الفرع...</p>';
-  $('loadMessage').textContent='';
-  load();
-};
+
 function enableAudio(){if(!audioCtx)audioCtx=new(window.AudioContext||window.webkitAudioContext)();return audioCtx}
 function playFiveBeeps(){
   if(!audioCtx)return;
@@ -144,6 +134,7 @@ async function load(){
   const branchId=ctx.bid;
   try{
     const latest=await api('/rest/v1/orders?select=id,number,invoice_number,token,status,total_amount,table_number,customer_phone&branch_id=eq.'+branchId+'&status=in.(preparing,ready)&order=number.desc');
+    const completed=await api('/rest/v1/orders?select=id,number,invoice_number,status,total_amount&branch_id=eq.'+branchId+'&status=eq.collected&order=number.desc&limit=50');
     if(requestId!==loadSequence||!ctx||ctx.bid!==branchId)return;
     if(knownOrderStatuses===null){knownOrderStatuses=new Map(latest.map(o=>[o.id,o.status]));}
     else {
@@ -152,6 +143,7 @@ async function load(){
       if(becameReady)playFiveAlertBeeps();
     }
     orders=latest;
+    completedOrders=completed;
     await Promise.all(orders.map(async o=>{
       try{o.items=await api('/rest/v1/order_items?select=item_name,quantity,line_total&order_id=eq.'+o.id)}catch(e){o.items=[];o.itemsError=true}
     }));
@@ -191,11 +183,13 @@ function draw(){
   const activeValue=activeId?active.value:null;
   const activeStart=activeId?active.selectionStart:null;
   const activeEnd=activeId?active.selectionEnd:null;
-  if(!orders.length){L.innerHTML='<p class="empty">لا توجد طلبات نشطة حالياً.</p>';return}
-  L.innerHTML=orders.map(o=>{
-    const customerInfo='<div class="customer-order-info">'+(o.table_number?'<div>🪑 الطاولة: <b>'+esc(o.table_number)+'</b></div>':'')+(o.customer_phone?'<div>📞 جوال العميل: <b>'+esc(o.customer_phone)+'</b></div>':'')+'</div>';const detail=o.itemsError?'<small>تفاصيل الأصناف ستظهر بعد تفعيل تحديث قاعدة البيانات.</small>':(o.items||[]).map(i=>'<div>'+esc(i.item_name)+' × '+Number(i.quantity)+' <small>('+Number(i.line_total).toFixed(2)+' ر.س)</small></div>').join('')||(ctx.mode==='cashier_only'?'<small>طلب كاشير — لا توجد أصناف إلكترونية.</small>':'<small>لا توجد تفاصيل أصناف لهذا الطلب.</small>');
+  const activeHtml=orders.length?orders.map(o=>{
+    const customerInfo='<div class="customer-order-info">'+(o.table_number?'<div>🪑 الطاولة: <b>'+esc(o.table_number)+'</b></div>':'')+(o.customer_phone?'<div>📞 جوال العميل: <b>'+esc(o.customer_phone)+'</b></div>':'')+'</div>';
+    const detail=o.itemsError?'<small>تفاصيل الأصناف ستظهر بعد تفعيل تحديث قاعدة البيانات.</small>':(o.items||[]).map(i=>'<div>'+esc(i.item_name)+' × '+Number(i.quantity)+' <small>('+Number(i.line_total).toFixed(2)+' ر.س)</small></div>').join('')||(ctx.mode==='cashier_only'?'<small>طلب كاشير — لا توجد أصناف إلكترونية.</small>':'<small>لا توجد تفاصيل أصناف لهذا الطلب.</small>');
     return '<div class="order '+(o.status==='ready'?'ready':'')+'"><div class="row"><b>'+Number(o.number)+'</b><span>'+(o.status==='ready'?'جاهز':'قيد التحضير')+'</span><button data-a="qr" data-i="'+o.id+'">QR</button>'+(o.status==='ready'?'<button class="p" data-a="done" data-i="'+o.id+'">تم الاستلام</button>':'<button class="p" data-a="ready" data-i="'+o.id+'">جاهز</button>')+'</div><div class="invoice-box"><input id="inv-'+o.id+'" type="text" inputmode="numeric" placeholder="رقم الفاتورة الذي يكتبه الكاشير" value="'+esc(o.invoice_number||'')+'"><button data-a="saveInvoice" data-i="'+o.id+'">حفظ الفاتورة</button></div><div class="invoice-hint">رقم الطلب اليومي: '+Number(o.number)+' — مستقل عن رقم الفاتورة</div><div class="details">'+customerInfo+detail+'<strong>الإجمالي: '+Number(o.total_amount||0).toFixed(2)+' ر.س</strong></div></div>';
-  }).join('');
+  }).join(''):'<p class="empty">لا توجد طلبات نشطة حالياً.</p>';
+  const completedHtml=completedOrders.length?completedOrders.map(o=>'<div class="order"><div class="row"><b>الطلب اليومي: '+Number(o.number)+'</b><span>تم الاستلام</span></div><div class="details">رقم الفاتورة: '+(o.invoice_number?esc(o.invoice_number):'لم تُسجّل')+'<br><strong>الإجمالي: '+Number(o.total_amount||0).toFixed(2)+' ر.س</strong></div></div>').join(''):'<p class="empty">لا توجد طلبات مكتملة لهذا الفرع.</p>';
+  L.innerHTML='<h3>الطلبات الحالية</h3>'+activeHtml+'<h3>الطلبات المكتملة</h3>'+completedHtml;
   if(activeId){
     const restored=$(activeId);
     if(restored){
@@ -235,18 +229,24 @@ $('mc').onclick=()=>$('m').classList.add('hide');
 $('out').onclick=out;
 $('go').onclick=async()=>{
   $('err').textContent='';
-  try{await tok('password',{email:$('em').value.trim(),password:$('pw').value});start()}catch(e){$('err').textContent=e.message}
-};
-$('forgot').onclick=async()=>{
-  $('err').textContent='';
-  const email=$('em').value.trim();
-  if(!email){$('err').textContent='اكتب البريد الإلكتروني أولاً.';$('em').focus();return}
+  const username=$('em').value.trim().toLowerCase(),password=$('pw').value;
+  if(!username||!password){$('err').textContent='اكتب اسم المستخدم وكلمة المرور.';return}
+  $('go').disabled=true;
   try{
-    const client=window.supabase.createClient(U,K);
-    const {error}=await client.auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/reset-password.html'});
-    if(error)throw error;
-    $('err').textContent='تم إرسال رابط الاستعادة إلى بريدك إذا كان مسجلاً.';
-  }catch(e){$('err').textContent='تعذر إرسال رابط الاستعادة: '+e.message}
+    const response=await fetch(U+'/functions/v1/cashier-auth',{
+      method:'POST',
+      headers:{apikey:K,Authorization:'Bearer '+K,'Content-Type':'application/json'},
+      body:JSON.stringify({username,password})
+    });
+    const result=await response.json();
+    if(!response.ok||!result.session)throw new Error(result.error||'تعذر تسجيل الدخول.');
+    const session=result.session;
+    S={access_token:session.access_token,refresh_token:session.refresh_token,exp:Math.floor(Date.now()/1000)+session.expires_in};
+    localStorage.setItem('sess',JSON.stringify(S));
+    $('pw').value='';
+    await start();
+  }catch(e){$('err').textContent=e.message}
+  finally{$('go').disabled=false}
 };
 S?start():show('login');
 </script>

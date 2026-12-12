@@ -1,4 +1,4 @@
-name: Deploy Raneen staging management functions
+name: Deploy Raneen production-preparation management functions to staging
 
 on:
   workflow_dispatch:
@@ -22,10 +22,10 @@ jobs:
             exit 1
           fi
           echo "Staging confirmation accepted."
-      - name: Checkout Raneen staging source
+      - name: Checkout Raneen production-preparation source
         uses: actions/checkout@v4
         with:
-          ref: release/raneen-staging
+          ref: release/raneen-production-prep
 
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v1

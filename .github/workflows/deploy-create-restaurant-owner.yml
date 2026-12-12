@@ -1,25 +1,27 @@
-name: Deploy Create Restaurant Owner Function
+name: Manually Deploy Create Restaurant Owner Function
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - feature/restaurant-operating-modes
-    paths:
-      - "supabase/functions/create-restaurant-owner/**"
-      - ".github/workflows/deploy-create-restaurant-owner.yml"
+    inputs:
+      confirm_production:
+        description: Type DEPLOY-PRODUCTION only after explicit approval to publish this function to production
+        required: true
+        type: string
 
 jobs:
   deploy:
+    if: ${{ inputs.confirm_production == 'DEPLOY-PRODUCTION' }}
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout production preparation branch
         uses: actions/checkout@v4
+        with:
+          ref: release/raneen-production-prep
 
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v1
 
-      - name: Deploy owner invitation function
+      - name: Deploy owner invitation function to production
         run: supabase functions deploy create-restaurant-owner --project-ref vssbdzwvztgvwlxbsjym
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}

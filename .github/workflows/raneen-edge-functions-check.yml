@@ -1,0 +1,41 @@
+name: Raneen Edge Functions Type Check
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "supabase/functions/**"
+      - ".github/workflows/raneen-edge-functions-check.yml"
+  push:
+    branches:
+      - release/raneen-production-prep
+    paths:
+      - "supabase/functions/**"
+      - ".github/workflows/raneen-edge-functions-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deno-check:
+    name: Check Supabase Edge Functions
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout preparation branch
+        uses: actions/checkout@v4
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Type-check cashier authentication
+        run: deno check supabase/functions/cashier-auth/index.ts
+
+      - name: Type-check cashier management
+        run: deno check supabase/functions/cashier-management/index.ts
+
+      - name: Type-check restaurant owner invitation
+        run: deno check supabase/functions/create-restaurant-owner/index.ts

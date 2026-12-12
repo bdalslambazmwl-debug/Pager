@@ -1,0 +1,67 @@
+name: Raneen Staging Encrypted Backup
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_staging:
+        description: "Type BACKUP-STAGING to create an encrypted backup of Staging"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate explicit Staging confirmation
+        env:
+          CONFIRM_STAGING: ${{ inputs.confirm_staging }}
+        run: |
+          CONFIRM_STAGING="$(printf '%s' "$CONFIRM_STAGING" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+          if [ "$CONFIRM_STAGING" != "BACKUP-STAGING" ]; then
+            echo "Backup blocked: type BACKUP-STAGING."
+            exit 1
+          fi
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+
+      - name: Create logical database dumps
+        env:
+          SUPABASE_DB_URL: ${{ secrets.RANEEN_STAGING_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_DB_URL" || { echo "Missing RANEEN_STAGING_DATABASE_URL secret."; exit 1; }
+          mkdir -p backup
+          supabase db dump --db-url "$SUPABASE_DB_URL" --role-only -f backup/roles.sql
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/schema.sql
+          supabase db dump --db-url "$SUPABASE_DB_URL" --data-only --use-copy -f backup/data.sql
+          test -s backup/roles.sql
+          test -s backup/schema.sql
+          test -s backup/data.sql
+          tar -czf raneen-staging-backup.tar.gz backup/
+
+      - name: Encrypt backup before artifact upload
+        env:
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.RANEEN_BACKUP_ENCRYPTION_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$BACKUP_ENCRYPTION_KEY" || { echo "Missing RANEEN_BACKUP_ENCRYPTION_KEY secret."; exit 1; }
+          openssl enc -aes-256-cbc -pbkdf2 -salt \
+            -in raneen-staging-backup.tar.gz \
+            -out raneen-staging-backup.tar.gz.enc \
+            -pass env:BACKUP_ENCRYPTION_KEY
+          sha256sum raneen-staging-backup.tar.gz.enc > raneen-staging-backup.sha256
+          rm -rf backup raneen-staging-backup.tar.gz
+
+      - name: Upload encrypted backup only
+        uses: actions/upload-artifact@v4
+        with:
+          name: raneen-staging-encrypted-backup
+          path: |
+            raneen-staging-backup.tar.gz.enc
+            raneen-staging-backup.sha256
+          retention-days: 7
+          if-no-files-found: error
