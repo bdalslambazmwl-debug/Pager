@@ -1,17 +1,45 @@
-name: Raneen Staging Backup Verification (Safe)
+name: Raneen Staging Restore Test (Isolated)
 
 on:
   workflow_dispatch:
+    inputs:
+      confirm_restore:
+        description: "Type TEST-RESTORE to restore the backup into a disposable PostgreSQL container only"
+        required: true
+        type: string
 
 permissions:
   actions: read
   contents: read
 
 jobs:
-  verify-backup:
+  isolated-restore:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: isolated_test_password
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     steps:
+      - name: Require explicit isolated-test confirmation
+        env:
+          CONFIRM_RESTORE: ${{ inputs.confirm_restore }}
+        run: |
+          if [ "$CONFIRM_RESTORE" != "TEST-RESTORE" ]; then
+            echo "Blocked: type TEST-RESTORE."
+            exit 1
+          fi
+
       - name: Download the saved encrypted backup artifact
         uses: actions/download-artifact@v4
         with:
@@ -21,12 +49,12 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: downloaded
 
-      - name: Verify checksum, decrypt, and inspect backup files
+      - name: Verify and decrypt backup
         env:
           BACKUP_ENCRYPTION_KEY: ${{ secrets.RANEEN_BACKUP_ENCRYPTION_KEY }}
         run: |
           set -euo pipefail
-          test -n "$BACKUP_ENCRYPTION_KEY" || { echo "Missing backup encryption key secret."; exit 1; }
+          test -n "$BACKUP_ENCRYPTION_KEY" || { echo "Missing RANEEN_BACKUP_ENCRYPTION_KEY."; exit 1; }
           test -s downloaded/raneen-staging-backup.tar.gz.enc
           test -s downloaded/raneen-staging-backup.sha256
           (cd downloaded && sha256sum -c raneen-staging-backup.sha256)
@@ -35,13 +63,31 @@ jobs:
             -out raneen-staging-backup.tar.gz \
             -pass env:BACKUP_ENCRYPTION_KEY
           mkdir -p verify
-          tar -tzf raneen-staging-backup.tar.gz
           tar -xzf raneen-staging-backup.tar.gz -C verify
           test -s verify/backup/roles.sql
           test -s verify/backup/schema.sql
           test -s verify/backup/data.sql
-          echo "SUCCESS: checksum valid, decryption successful, archive readable, and roles/schema/data dumps are present."
-          echo "SAFE MODE: no database connection was made and no database was changed."
+
+      - name: Wait for disposable PostgreSQL
+        run: |
+          for i in $(seq 1 30); do
+            pg_isready -h 127.0.0.1 -p 5432 -U postgres && exit 0
+            sleep 2
+          done
+          echo "Disposable PostgreSQL did not become ready."
+          exit 1
+
+      - name: Restore roles, schema, and data into disposable PostgreSQL
+        env:
+          PGPASSWORD: isolated_test_password
+        run: |
+          set -euo pipefail
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f verify/backup/roles.sql
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f verify/backup/schema.sql
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f verify/backup/data.sql
+          echo "SUCCESS: roles, schema, and data restored into disposable PostgreSQL."
+          psql -h 127.0.0.1 -U postgres -d postgres -Atc "SELECT 'public_tables=' || count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE';"
+          psql -h 127.0.0.1 -U postgres -d postgres -Atc "SELECT 'public_rows=' || coalesce(sum(n_live_tup),0) FROM pg_stat_user_tables WHERE schemaname='public';"
 
       - name: Remove decrypted temporary files
         if: always()
