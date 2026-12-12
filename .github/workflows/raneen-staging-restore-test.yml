@@ -83,7 +83,7 @@ jobs:
         run: |
           set -euo pipefail
           psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
-          DO $
+          DO $$
           DECLARE role_name text;
           BEGIN
             FOREACH role_name IN ARRAY ARRAY[
@@ -107,7 +107,7 @@ jobs:
               END IF;
             END LOOP;
           END
-          $;
+          $$;
           SQL
 
       - name: Restore roles, schema, and data into disposable PostgreSQL
