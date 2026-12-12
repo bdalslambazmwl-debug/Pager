@@ -119,15 +119,31 @@ jobs:
           CREATE SCHEMA IF NOT EXISTS extensions AUTHORIZATION postgres;
           SQL
 
+      - name: Prepare schema dump for vanilla PostgreSQL compatibility
+        env:
+          PGPASSWORD: isolated_test_password
+        run: |
+          set -euo pipefail
+          echo "Supabase-managed extension statements found in backup:"
+          grep -ni 'supabase_vault' verify/backup/schema.sql || true
+          # The stock postgres:17 test image does not ship Supabase's supabase_vault
+          # extension. Keep its schema namespace for dependency resolution, but omit
+          # only the extension installation/comment statements in this disposable test.
+          sed -E '/^(CREATE EXTENSION|COMMENT ON EXTENSION).*supabase_vault/Id' \
+            verify/backup/schema.sql > verify/backup/schema-test.sql
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE SCHEMA IF NOT EXISTS vault AUTHORIZATION postgres;
+          SQL
+
       - name: Restore roles, schema, and data into disposable PostgreSQL
         env:
           PGPASSWORD: isolated_test_password
         run: |
           set -euo pipefail
           psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f verify/backup/roles.sql
-          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f verify/backup/schema.sql
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f verify/backup/schema-test.sql
           psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f verify/backup/data.sql
-          echo "SUCCESS: roles, schema, and data restored into disposable PostgreSQL."
+          echo "SUCCESS: roles, schema (excluding unavailable Supabase-managed supabase_vault extension), and data restored into disposable PostgreSQL."
           psql -h 127.0.0.1 -U postgres -d postgres -Atc "SELECT 'public_tables=' || count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE';"
           psql -h 127.0.0.1 -U postgres -d postgres -Atc "SELECT 'public_rows=' || coalesce(sum(n_live_tup),0) FROM pg_stat_user_tables WHERE schemaname='public';"
 
