@@ -110,6 +110,15 @@ jobs:
           $$;
           SQL
 
+      - name: Prepare Supabase-managed extensions schema in disposable PostgreSQL
+        env:
+          PGPASSWORD: isolated_test_password
+        run: |
+          set -euo pipefail
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE SCHEMA IF NOT EXISTS extensions AUTHORIZATION postgres;
+          SQL
+
       - name: Restore roles, schema, and data into disposable PostgreSQL
         env:
           PGPASSWORD: isolated_test_password
