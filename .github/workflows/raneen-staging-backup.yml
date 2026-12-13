@@ -21,7 +21,7 @@ jobs:
       - name: Validate explicit Staging confirmation
         if: github.event_name == 'workflow_dispatch'
         env:
-          CONFIRM_STAGING: \${{ inputs.backup_confirmation_phrase }}
+          CONFIRM_STAGING: ${{ inputs.backup_confirmation_phrase }}
         run: |
           CONFIRM_STAGING="$(printf '%s' "$CONFIRM_STAGING" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
           if [ "$CONFIRM_STAGING" != "BACKUP-STAGING" ]; then
@@ -36,8 +36,8 @@ jobs:
 
       - name: Build database URL safely
         env:
-          DB_URL_TEMPLATE: \${{ secrets.RANEEN_STAGING_DATABASE_URL }}
-          DB_PASSWORD: \${{ secrets.RANEEN_STAGING_DATABASE_PASSWORD }}
+          DB_URL_TEMPLATE: ${{ secrets.RANEEN_STAGING_DATABASE_URL }}
+          DB_PASSWORD: ${{ secrets.RANEEN_STAGING_DATABASE_PASSWORD }}
         run: |
           set -euo pipefail
           test -n "$DB_URL_TEMPLATE" || { echo "Missing RANEEN_STAGING_DATABASE_URL secret."; exit 1; }
@@ -73,7 +73,7 @@ jobs:
 
       - name: Encrypt backup before artifact upload
         env:
-          BACKUP_ENCRYPTION_KEY: \${{ secrets.RANEEN_BACKUP_ENCRYPTION_KEY }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.RANEEN_BACKUP_ENCRYPTION_KEY }}
         run: |
           set -euo pipefail
           test -n "$BACKUP_ENCRYPTION_KEY" || { echo "Missing RANEEN_BACKUP_ENCRYPTION_KEY secret."; exit 1; }
