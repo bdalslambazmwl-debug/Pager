@@ -178,13 +178,12 @@ jobs:
           set -euo pipefail
           psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f verify/backup/roles.sql
           psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f verify/backup/schema-test.sql
-          # Supabase Auth is a separately managed service. Its data-only COPY blocks
-          # are excluded from this vanilla-Postgres test; application data is still loaded.
-          # Temporarily disable FK triggers during the import because auth.users is not
-          # populated by this isolated test. The original backup remains untouched.
+          # Supabase Auth and Storage are separately managed Supabase services.
+          # Their data-only COPY blocks are excluded from this vanilla-Postgres test;
+          # application data is still loaded. The original backup remains untouched.
           awk '
             BEGIN { skipping = 0; skipped_auth_tables = 0 }
-            !skipping && /^COPY[[:space:]]+("?auth"?)[.]/ {
+            !skipping && /^COPY[[:space:]]+("?)(auth|storage)("?)[.]/ {
               skipping = 1
               skipped_auth_tables++
               next
@@ -199,7 +198,7 @@ jobs:
                 print "ERROR: unterminated Supabase Auth COPY block." > "/dev/stderr"
                 exit 1
               }
-              print "Excluded Supabase Auth COPY blocks: " skipped_auth_tables
+              print "Excluded Supabase-managed Auth/Storage COPY blocks: " skipped_auth_tables
             }
           ' verify/backup/data.sql > verify/backup/data-test.sql
           psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "SET session_replication_role = replica" -f verify/backup/data-test.sql
