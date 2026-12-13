@@ -1,0 +1,44 @@
+name: Raneen Staging Backup Failure Monitor
+
+on:
+  workflow_run:
+    workflows:
+      - Raneen Staging Encrypted Backup
+    types:
+      - completed
+
+permissions:
+  contents: read
+
+jobs:
+  report-backup-result:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Report successful backup
+        if: ${{ github.event.workflow_run.conclusion == 'success' }}
+        env:
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
+        run: |
+          {
+            echo "## Raneen Staging backup succeeded"
+            echo "- Backup run: #${RUN_NUMBER}"
+            echo "- [Open backup run](${RUN_URL})"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Raise a visible failure signal
+        if: ${{ github.event.workflow_run.conclusion != 'success' }}
+        env:
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+        run: |
+          {
+            echo "## Raneen Staging backup needs attention"
+            echo "- Backup run: #${RUN_NUMBER}"
+            echo "- Result: ${CONCLUSION}"
+            echo "- [Open failed backup run](${RUN_URL})"
+            echo "- No database restore or production action was started by this monitor."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::Raneen Staging backup #${RUN_NUMBER} ended with ${CONCLUSION}. See ${RUN_URL}"
+          exit 1
