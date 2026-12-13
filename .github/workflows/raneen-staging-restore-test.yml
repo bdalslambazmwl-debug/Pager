@@ -190,7 +190,7 @@ jobs:
               next
             }
             skipping {
-              if ($0 == "\\\\.") skipping = 0
+              if ($0 == "\\.") skipping = 0
               next
             }
             { print }
