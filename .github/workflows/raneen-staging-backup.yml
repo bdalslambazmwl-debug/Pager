@@ -5,9 +5,10 @@ on:
     - cron: "0 2 * * *" # Daily at 05:00 Riyadh time
   workflow_dispatch:
     inputs:
-      confirm_staging:
-        description: "Type BACKUP-STAGING to create an encrypted backup of Staging"
+      backup_confirmation_phrase:
+        description: "Confirm Staging backup (leave as BACKUP-STAGING)"
         required: true
+        default: "BACKUP-STAGING"
         type: string
 
 permissions:
@@ -20,11 +21,11 @@ jobs:
       - name: Validate explicit Staging confirmation
         if: github.event_name == 'workflow_dispatch'
         env:
-          CONFIRM_STAGING: ${{ inputs.confirm_staging }}
+          CONFIRM_STAGING: ${{ inputs.backup_confirmation_phrase }}
         run: |
           CONFIRM_STAGING="$(printf '%s' "$CONFIRM_STAGING" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
           if [ "$CONFIRM_STAGING" != "BACKUP-STAGING" ]; then
-            echo "Backup blocked: type BACKUP-STAGING."
+            echo "Backup blocked: confirmation must be BACKUP-STAGING."
             exit 1
           fi
 
@@ -55,7 +56,7 @@ jobs:
               raise SystemExit("Database URL template must start with postgresql://")
           url = template.replace(marker, quote(password, safe=""))
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
-              f.write("SUPABASE_DB_URL=" + url + "\n")
+              f.write("SUPABASE_DB_URL=" + url + "\\n")
           PY
 
       - name: Create logical database dumps
@@ -76,9 +77,9 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$BACKUP_ENCRYPTION_KEY" || { echo "Missing RANEEN_BACKUP_ENCRYPTION_KEY secret."; exit 1; }
-          openssl enc -aes-256-cbc -pbkdf2 -salt \
-            -in raneen-staging-backup.tar.gz \
-            -out raneen-staging-backup.tar.gz.enc \
+          openssl enc -aes-256-cbc -pbkdf2 -salt \\
+            -in raneen-staging-backup.tar.gz \\
+            -out raneen-staging-backup.tar.gz.enc \\
             -pass env:BACKUP_ENCRYPTION_KEY
           sha256sum raneen-staging-backup.tar.gz.enc > raneen-staging-backup.sha256
           rm -rf backup raneen-staging-backup.tar.gz
