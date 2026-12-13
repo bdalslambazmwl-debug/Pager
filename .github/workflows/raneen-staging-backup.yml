@@ -1,6 +1,8 @@
 name: Raneen Staging Encrypted Backup
 
 on:
+  schedule:
+    - cron: "0 2 * * *" # Daily at 05:00 Riyadh time
   workflow_dispatch:
     inputs:
       confirm_staging:
@@ -16,6 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Validate explicit Staging confirmation
+        if: github.event_name == 'workflow_dispatch'
         env:
           CONFIRM_STAGING: ${{ inputs.confirm_staging }}
         run: |
@@ -85,5 +88,5 @@ jobs:
           path: |
             raneen-staging-backup.tar.gz.enc
             raneen-staging-backup.sha256
-          retention-days: 7
+          retention-days: 14
           if-no-files-found: error
