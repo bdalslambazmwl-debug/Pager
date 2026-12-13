@@ -29,7 +29,9 @@ jobs:
           fi
 
       - name: Setup Supabase CLI
-        uses: supabase/setup-cli@v1
+        uses: supabase/setup-cli@v3
+        with:
+          version: v2.stable
 
       - name: Build database URL safely
         env:
