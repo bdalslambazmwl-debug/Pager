@@ -44,16 +44,28 @@ jobs:
           test -n "$DB_PASSWORD" || { echo "Missing RANEEN_STAGING_DATABASE_PASSWORD secret."; exit 1; }
           python3 - <<'PY'
           import os
-          from urllib.parse import quote
+          from urllib.parse import quote, urlsplit
+
           template = os.environ["DB_URL_TEMPLATE"]
           password = os.environ["DB_PASSWORD"]
           marker = "[YOUR-PASSWORD]"
+          staging_project_ref = "kzgwggoiymsuyypgpbcf"
+          production_project_ref = "vssbdzwvztgvwlxbsjym"
+
           if marker not in template:
               raise SystemExit("Database URL secret must contain [YOUR-PASSWORD] instead of an actual password.")
           if template.count(marker) != 1:
               raise SystemExit("Database URL template must contain the password placeholder exactly once.")
           if not template.startswith("postgresql://"):
               raise SystemExit("Database URL template must start with postgresql://")
+
+          parsed = urlsplit(template.replace(marker, "password-placeholder"))
+          endpoint_identity = f"{parsed.hostname or ''} {parsed.username or ''}".lower()
+          if staging_project_ref not in endpoint_identity:
+              raise SystemExit("Backup blocked: database endpoint does not identify the approved Staging project.")
+          if production_project_ref in template.lower():
+              raise SystemExit("Backup blocked: Production project reference detected in the database URL.")
+
           url = template.replace(marker, quote(password, safe=""))
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
               f.write("SUPABASE_DB_URL=" + url + "\n")
