@@ -202,9 +202,7 @@ jobs:
               print "Excluded Supabase Auth COPY blocks: " skipped_auth_tables
             }
           ' verify/backup/data.sql > verify/backup/data-test.sql
-          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 \\
-            -c "SET session_replication_role = replica" \\
-            -f verify/backup/data-test.sql
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "SET session_replication_role = replica" -f verify/backup/data-test.sql
           echo "SUCCESS: roles, schema (excluding unavailable Supabase-managed extensions), and application data restored into disposable PostgreSQL. Supabase Auth data was intentionally excluded."
           psql -h 127.0.0.1 -U postgres -d postgres -Atc "SELECT 'public_tables=' || count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE';"
           psql -h 127.0.0.1 -U postgres -d postgres -Atc "SELECT 'public_rows=' || coalesce(sum(n_live_tup),0) FROM pg_stat_user_tables WHERE schemaname='public';"
