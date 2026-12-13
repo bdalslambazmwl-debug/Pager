@@ -135,7 +135,15 @@ jobs:
           CREATE SCHEMA IF NOT EXISTS vault AUTHORIZATION postgres;
           -- The Supabase dump expects its managed Realtime publication to exist.
           -- Create an empty equivalent in this disposable PostgreSQL test database.
-          CREATE PUBLICATION IF NOT EXISTS supabase_realtime;
+          DO $
+          BEGIN
+            IF NOT EXISTS (
+              SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime'
+            ) THEN
+              EXECUTE 'CREATE PUBLICATION supabase_realtime';
+            END IF;
+          END
+          $;
           -- The logical dump contains application foreign keys to Supabase Auth.
           -- Auth itself is a managed service and is not part of this vanilla-Postgres test.
           -- Provide only the minimal referenced identity table in this disposable database.
