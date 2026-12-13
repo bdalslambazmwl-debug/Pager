@@ -5,9 +5,10 @@ on:
     - cron: "0 2 * * *" # Daily at 05:00 Riyadh time
   workflow_dispatch:
     inputs:
-      confirm_staging:
-        description: "Type BACKUP-STAGING to create an encrypted backup of Staging"
+      backup_confirmation_phrase:
+        description: "Confirm Staging backup (leave as BACKUP-STAGING)"
         required: true
+        default: "BACKUP-STAGING"
         type: string
 
 permissions:
@@ -20,11 +21,11 @@ jobs:
       - name: Validate explicit Staging confirmation
         if: github.event_name == 'workflow_dispatch'
         env:
-          CONFIRM_STAGING: ${{ inputs.confirm_staging }}
+          CONFIRM_STAGING: ${{ inputs.backup_confirmation_phrase }}
         run: |
           CONFIRM_STAGING="$(printf '%s' "$CONFIRM_STAGING" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
           if [ "$CONFIRM_STAGING" != "BACKUP-STAGING" ]; then
-            echo "Backup blocked: type BACKUP-STAGING."
+            echo "Backup blocked: confirmation must be BACKUP-STAGING."
             exit 1
           fi
 
