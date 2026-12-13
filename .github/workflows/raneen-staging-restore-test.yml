@@ -7,6 +7,11 @@ on:
         description: "Type TEST-RESTORE to restore the backup into a disposable PostgreSQL container only"
         required: true
         type: string
+      backup_run_id:
+        description: "Successful backup workflow run ID to test"
+        required: true
+        default: "49072917646"
+        type: string
 
 permissions:
   actions: read
@@ -34,9 +39,15 @@ jobs:
       - name: Require explicit isolated-test confirmation
         env:
           CONFIRM_RESTORE: ${{ inputs.confirm_restore }}
+          BACKUP_RUN_ID: ${{ inputs.backup_run_id }}
         run: |
+          set -euo pipefail
           if [ "$CONFIRM_RESTORE" != "TEST-RESTORE" ]; then
             echo "Blocked: type TEST-RESTORE."
+            exit 1
+          fi
+          if [[ ! "$BACKUP_RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "Blocked: backup_run_id must contain digits only."
             exit 1
           fi
 
@@ -45,7 +56,7 @@ jobs:
         with:
           name: raneen-staging-encrypted-backup
           repository: bdalslambazmwl-debug/Pager
-          run-id: 49026227001
+          run-id: ${{ inputs.backup_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: downloaded
 
