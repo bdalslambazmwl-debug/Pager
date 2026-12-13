@@ -55,7 +55,7 @@ jobs:
               raise SystemExit("Database URL template must start with postgresql://")
           url = template.replace(marker, quote(password, safe=""))
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
-              f.write("SUPABASE_DB_URL=" + url + "\\n")
+              f.write("SUPABASE_DB_URL=" + url + "\n")
           PY
 
       - name: Create logical database dumps
@@ -76,9 +76,9 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$BACKUP_ENCRYPTION_KEY" || { echo "Missing RANEEN_BACKUP_ENCRYPTION_KEY secret."; exit 1; }
-          openssl enc -aes-256-cbc -pbkdf2 -salt \\
-            -in raneen-staging-backup.tar.gz \\
-            -out raneen-staging-backup.tar.gz.enc \\
+          openssl enc -aes-256-cbc -pbkdf2 -salt \
+            -in raneen-staging-backup.tar.gz \
+            -out raneen-staging-backup.tar.gz.enc \
             -pass env:BACKUP_ENCRYPTION_KEY
           sha256sum raneen-staging-backup.tar.gz.enc > raneen-staging-backup.sha256
           rm -rf backup raneen-staging-backup.tar.gz
