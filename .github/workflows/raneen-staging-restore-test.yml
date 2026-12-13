@@ -151,6 +151,15 @@ jobs:
           CREATE TABLE IF NOT EXISTS auth.users (
             id uuid PRIMARY KEY
           );
+          -- Supabase Auth is managed outside this disposable PostgreSQL instance.
+          -- Provide the audit table shape required by the data-only dump.
+          CREATE TABLE IF NOT EXISTS auth.audit_log_entries (
+            instance_id uuid,
+            id uuid PRIMARY KEY,
+            payload json,
+            created_at timestamptz,
+            ip_address varchar(64) DEFAULT ''
+          );
           -- Minimal auth helper functions allow restored RLS policies to be parsed.
           CREATE OR REPLACE FUNCTION auth.uid()
           RETURNS uuid
