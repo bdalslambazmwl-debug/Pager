@@ -549,13 +549,21 @@
         return;
       }
 
+      if (result.linked_existing_account === true) {
+        $("ownerMessage").textContent =
+          result.message || "تم ربط حساب المالك الموجود بالمطعم بنجاح.";
+        $("ownerEmail").value = "";
+        return;
+      }
+
       if (!result.invite_url) {
-        $("ownerMessage").textContent = "تم إنشاء الربط لكن لم يصل رابط الدعوة من الخادم.";
+        $("ownerMessage").textContent =
+          "استجاب الخادم بنجاح، لكن لم يُرجع رابط دعوة. لم نعرض رابطًا غير موجود.";
         return;
       }
 
       $("ownerMessage").textContent =
-        "تم ربط المالك بنجاح. انسخ رابط الدعوة وأرسله له مباشرة.";
+        result.message || "تم إنشاء رابط دعوة المالك. انسخه وأرسله له مباشرة.";
 
       const linkBox = document.createElement("div");
       linkBox.className = "panel";
