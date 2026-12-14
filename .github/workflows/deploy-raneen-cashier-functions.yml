@@ -1,6 +1,9 @@
 name: Manually Deploy Raneen Cashier Functions
 
 on:
+  push:
+    branches:
+      - release/customer-onboarding-from-main
   workflow_dispatch:
     inputs:
       confirm_staging:
@@ -10,7 +13,7 @@ on:
 
 jobs:
   deploy:
-    if: ${{ inputs.confirm_staging == 'DEPLOY-STAGING' }}
+    if: ${{ github.event_name == 'push' || inputs.confirm_staging == 'DEPLOY-STAGING' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout selected branch
