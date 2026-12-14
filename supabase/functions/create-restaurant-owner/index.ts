@@ -83,7 +83,9 @@ Deno.serve(async (req: Request) => {
     // Remove the SDK's default Authorization: Bearer <secret-key> header.
     const adminFetch: typeof fetch = (input, init) => {
       const headers = new Headers(init?.headers);
-      headers.delete("Authorization");
+      if (secretKey.startsWith("sb_secret_")) {
+        headers.delete("Authorization");
+      }
       return fetch(input, { ...init, headers });
     };
     const adminClient = createClient(supabaseUrl, secretKey, {
