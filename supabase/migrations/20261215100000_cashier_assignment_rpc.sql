@@ -69,7 +69,7 @@ $$;
 revoke all on function public.pager_enforce_cashier_account_limit()
   from public, anon, authenticated;
 
-create or replace function public.manage_cashier_assignment(
+create or replace function public.manage_cashier_assignment_v2(
   p_user_id uuid,
   p_restaurant_id uuid,
   p_branch_id uuid,
@@ -128,9 +128,9 @@ begin
 end;
 $$;
 
-revoke all on function public.manage_cashier_assignment(uuid, uuid, uuid, boolean)
+revoke all on function public.manage_cashier_assignment_v2(uuid, uuid, uuid, boolean)
   from public, anon, authenticated;
-grant execute on function public.manage_cashier_assignment(uuid, uuid, uuid, boolean)
+grant execute on function public.manage_cashier_assignment_v2(uuid, uuid, uuid, boolean)
   to service_role;
 
 commit;
