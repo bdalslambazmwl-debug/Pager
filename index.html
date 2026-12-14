@@ -57,7 +57,6 @@ header button{width:auto;margin:0;padding:8px 14px}
     <button id="createInvoiceOrder" type="button">إنشاء الطلب وإظهار QR</button>
     <div id="createOrderMessage" class="invoice-hint"></div>
   </section>
-  <button id="soundToggle" type="button">تفعيل التنبيه الصوتي</button>
   <div id="loadMessage" class="invoice-hint" role="status" aria-live="polite"></div>
   <div id="list"></div>
 </section>
@@ -65,7 +64,7 @@ header button{width:auto;margin:0;padding:8px 14px}
 <div id="m" class="hide"><div><span id="mLabel">رقم الفاتورة</span><b id="mn"></b><span id="mq"></span><small id="ml"></small><button id="mc" class="p">إغلاق</button></div></div>
 <script>
 const U=CFG.url,K=CFG.key,$=i=>document.getElementById(i);
-let S=JSON.parse(localStorage.getItem('sess')||'null'),ctx=null,tm=null,orders=[],branchList=[],knownOrderStatuses=null,soundEnabled=false,audioCtx=null,loadSequence=0;
+let S=JSON.parse(localStorage.getItem('sess')||'null'),ctx=null,tm=null,orders=[],branchList=[],loadSequence=0;
 const show=v=>{$('login').classList.toggle('hide',v!=='login');$('app').classList.toggle('hide',v!=='app')};
 async function tok(g,d){
   const r=await fetch(U+'/auth/v1/token?grant_type='+g,{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify(d)});
@@ -93,12 +92,10 @@ async function start(){
     $('cashierOnlyCreate').classList.toggle('hide',ctx.mode!=='cashier_only');
     const savedBranch=localStorage.getItem('pager-cashier-branch:'+ctx.rid);
     if(branchList.some(x=>x.id===savedBranch))ctx.bid=savedBranch;
-    soundEnabled=localStorage.getItem('pager-cashier-sound:'+ctx.rid)==='1';
     $('rn').textContent=st[0].restaurants.name;
     $('branchSelect').innerHTML=branchList.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join('');
     $('branchSelect').value=ctx.bid;
     $('bn').textContent=(branchList.find(x=>x.id===ctx.bid)||branchList[0]).name;
-    $('soundToggle').textContent=soundEnabled?'التنبيه محفوظ — اضغط لتشغيل الصوت':'تفعيل التنبيه الصوتي';
     show('app');load();clearInterval(tm);tm=setInterval(load,4000);
   }catch(e){$('err').textContent=e.message;show('login')}
 }
@@ -106,37 +103,9 @@ $('branchSelect').onchange=()=>{
   const selected=branchList.find(x=>x.id===$('branchSelect').value);
   if(!selected)return;
   ctx.bid=selected.id;localStorage.setItem('pager-cashier-branch:'+ctx.rid,ctx.bid);$('bn').textContent=selected.name;
-  knownOrderStatuses=null;orders=[];$('list').innerHTML='<p class="empty">جاري تحميل طلبات هذا الفرع...</p>';
+  orders=[];$('list').innerHTML='<p class="empty">جاري تحميل طلبات هذا الفرع...</p>';
   $('loadMessage').textContent='';
   load();
-};
-function enableAudio(){if(!audioCtx)audioCtx=new(window.AudioContext||window.webkitAudioContext)();return audioCtx}
-function playFiveBeeps(){
-  if(!audioCtx)return;
-  for(let i=0;i<5;i++){
-    const o=audioCtx.createOscillator(),g=audioCtx.createGain();
-    o.type='sine';o.frequency.value=880;g.gain.setValueAtTime(.18,audioCtx.currentTime+i*.55);
-    o.connect(g);g.connect(audioCtx.destination);
-    const start=audioCtx.currentTime+i*.55;o.start(start);o.stop(start+.28);
-  }
-}
-function playFiveAlertBeeps(){
-  if(!soundEnabled||!audioCtx||audioCtx.state!=='running')return;
-  playFiveBeeps();
-}
-$('soundToggle').onclick=async()=>{
-  if(soundEnabled){
-    soundEnabled=false;localStorage.setItem('pager-cashier-sound:'+ctx.rid,'0');
-    $('soundToggle').textContent='تفعيل التنبيه الصوتي';return;
-  }
-  soundEnabled=true;localStorage.setItem('pager-cashier-sound:'+ctx.rid,'1');
-  try{
-    const ac=enableAudio();
-    if(ac.state==='suspended')await ac.resume();
-    $('soundToggle').textContent='التنبيه الصوتي مفعّل — سيصدر عند جاهزية الطلب';
-  }catch(e){
-    $('soundToggle').textContent='تعذر تفعيل الصوت — اضغط مرة أخرى';
-  }
 };
 async function load(){
   if(!ctx)return;
@@ -145,12 +114,6 @@ async function load(){
   try{
     const latest=await api('/rest/v1/orders?select=id,number,invoice_number,token,status,total_amount,table_number,customer_phone&branch_id=eq.'+branchId+'&status=in.(preparing,ready)&order=number.desc');
     if(requestId!==loadSequence||!ctx||ctx.bid!==branchId)return;
-    if(knownOrderStatuses===null){knownOrderStatuses=new Map(latest.map(o=>[o.id,o.status]));}
-    else {
-      const becameReady=latest.some(o=>o.status==='ready'&&knownOrderStatuses.get(o.id)==='preparing');
-      knownOrderStatuses=new Map(latest.map(o=>[o.id,o.status]));
-      if(becameReady)playFiveAlertBeeps();
-    }
     orders=latest;
     await Promise.all(orders.map(async o=>{
       try{o.items=await api('/rest/v1/order_items?select=item_name,quantity,line_total&order_id=eq.'+o.id)}catch(e){o.items=[];o.itemsError=true}
