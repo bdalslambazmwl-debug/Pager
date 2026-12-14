@@ -196,6 +196,14 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 <h3>مطاعمي</h3>
 <select id="restaurantSelect"></select>
 
+<h3>رابط قائمة المطعم</h3>
+<section class="restaurant" id="customerMenuLinkSection">
+  <p>هذا هو الرابط المخصص لمطعمك، ويتضمن المعرّف المختصر (slug) تلقائيًا.</p>
+  <input id="customerMenuUrl" type="url" readonly aria-label="رابط قائمة المطعم">
+  <button id="copyCustomerMenuUrl" type="button" class="green">نسخ رابط المطعم</button>
+  <a id="openCustomerMenuUrl" href="#" target="_blank" rel="noopener">فتح قائمة المطعم</a>
+</section>
+
 <h3 id="cashierManagementHeading">حسابات الكاشير</h3>
 <section class="restaurant" id="cashierManagementSection">
   <p>إضافة حسابات الكاشير وتحديد الفرع وتغيير كلمة المرور أو إيقاف الحساب. الحد الأعلى حسابان لكل فرع.</p>
@@ -503,6 +511,7 @@ async function loadDashboard() {
 
   selectedRestaurant = restaurants[0].id;
   $("restaurantSelect").value = selectedRestaurant;
+  updateCustomerMenuLink(restaurants[0]);
   $("googleReviewUrl").value = restaurants[0].google_review_url || "";
   const canManageCashiers = restaurants[0].management_mode !== "managed_by_raneen";
   $("cashierManagementHeading").hidden = !canManageCashiers;
@@ -512,6 +521,41 @@ async function loadDashboard() {
   await loadBranches();
   await loadMenu();
 }
+
+function updateCustomerMenuLink(restaurant) {
+  const input = $("customerMenuUrl");
+  const openLink = $("openCustomerMenuUrl");
+  const copyButton = $("copyCustomerMenuUrl");
+  if (!restaurant || !restaurant.slug) {
+    input.value = "";
+    openLink.removeAttribute("href");
+    copyButton.disabled = true;
+    return;
+  }
+  const url = new URL("./menu.html", window.location.href);
+  url.searchParams.set("slug", restaurant.slug);
+  input.value = url.toString();
+  openLink.href = url.toString();
+  copyButton.disabled = false;
+}
+
+$("copyCustomerMenuUrl").addEventListener("click", async () => {
+  const url = $("customerMenuUrl").value;
+  if (!url) return;
+  try {
+    await navigator.clipboard.writeText(url);
+    message("تم نسخ رابط المطعم مع slug بنجاح.");
+  } catch (_) {
+    $("customerMenuUrl").focus();
+    $("customerMenuUrl").select();
+    message("حدد الرابط وانسخه يدويًا.");
+  }
+});
+
+$("restaurantSelect").addEventListener("change", () => {
+  const restaurant = restaurants.find(item => item.id === $("restaurantSelect").value);
+  updateCustomerMenuLink(restaurant);
+});
 
 function riyadhDateString() {
   return new Intl.DateTimeFormat("en-CA", {
