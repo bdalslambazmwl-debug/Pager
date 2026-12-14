@@ -51,6 +51,8 @@ header button{width:auto;margin:0;padding:8px 14px}
   <header><div><strong id="rn"></strong><br><small id="bn"></small></div><button id="out">خروج</button></header>
   <label for="branchSelect">اختر الفرع</label>
   <select id="branchSelect" style="font:inherit;border:1px solid var(--line);border-radius:10px;padding:14px;width:100%;margin-top:10px;background:#fff"></select>
+  <button id="cashierSoundToggle" type="button" class="hide">تفعيل صوت الطلبات</button>
+  <div id="cashierSoundHint" class="invoice-hint"></div>
   <section id="cashierOnlyCreate" class="hide" style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:12px">
     <strong>إنشاء طلب برقم فاتورة POS</strong>
     <input id="newInvoiceNumber" type="text" maxlength="80" autocomplete="off" placeholder="أدخل رقم الفاتورة" style="box-sizing:border-box;width:100%;padding:12px;margin:8px 0;border:1px solid var(--line);border-radius:9px;font:inherit">
@@ -64,7 +66,7 @@ header button{width:auto;margin:0;padding:8px 14px}
 <div id="m" class="hide"><div><span id="mLabel">رقم الفاتورة</span><b id="mn"></b><span id="mq"></span><small id="ml"></small><button id="mc" class="p">إغلاق</button></div></div>
 <script>
 const U=CFG.url,K=CFG.key,$=i=>document.getElementById(i);
-let S=JSON.parse(localStorage.getItem('sess')||'null'),ctx=null,tm=null,orders=[],branchList=[],loadSequence=0;
+let S=JSON.parse(localStorage.getItem('sess')||'null'),ctx=null,tm=null,orders=[],branchList=[],loadSequence=0,seenOrderIds=null,cashierAudio=null,soundEnabled=false;
 const show=v=>{$('login').classList.toggle('hide',v!=='login');$('app').classList.toggle('hide',v!=='app')};
 async function tok(g,d){
   const r=await fetch(U+'/auth/v1/token?grant_type='+g,{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify(d)});
@@ -81,6 +83,54 @@ async function api(p,o={}){
   if(!r.ok)throw new Error(await r.text());
   const t=await r.text();return t?JSON.parse(t):null;
 }
+function soundKey(){return ctx?'pager-cashier-sound:'+ctx.rid:null}
+function updateSoundControl(){
+  const eligible=ctx&&ctx.mode==='online_cashier';
+  $('cashierSoundToggle').classList.toggle('hide',!eligible);
+  $('cashierSoundHint').textContent=eligible?(soundEnabled?'صوت تنبيه الطلبات مفعّل — ثلاث رنات عند وصول طلب جديد.':'فعّل الصوت لتسمع ثلاث رنات عند وصول طلب إلكتروني جديد.'):'';
+  if(eligible)$('cashierSoundToggle').textContent=soundEnabled?'إيقاف صوت الطلبات':'تفعيل صوت الطلبات';
+}
+function enableCashierAudio(){
+  const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+  if(!AudioContextClass)return false;
+  if(!cashierAudio)cashierAudio=new AudioContextClass();
+  if(cashierAudio.state==='suspended')cashierAudio.resume();
+  return true;
+}
+function playOrderAlert(){
+  if(!soundEnabled||!ctx||ctx.mode!=='online_cashier')return;
+  try{
+    if(!enableCashierAudio())return;
+    const now=cashierAudio.currentTime;
+    for(let i=0;i<3;i++){
+      const start=now+i*0.34;
+      const oscillator=cashierAudio.createOscillator();
+      const gain=cashierAudio.createGain();
+      oscillator.type='sine';
+      oscillator.frequency.setValueAtTime(880,start);
+      gain.gain.setValueAtTime(0.0001,start);
+      gain.gain.exponentialRampToValueAtTime(0.16,start+0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0001,start+0.20);
+      oscillator.connect(gain);gain.connect(cashierAudio.destination);
+      oscillator.start(start);oscillator.stop(start+0.21);
+    }
+  }catch(e){}
+}
+$('cashierSoundToggle').onclick=()=>{
+  if(!ctx||ctx.mode!=='online_cashier')return;
+  if(!soundEnabled){
+    if(!enableCashierAudio()){$('cashierSoundHint').textContent='هذا المتصفح لا يدعم تشغيل الصوت.';return}
+    soundEnabled=true;
+    localStorage.setItem(soundKey(),'1');
+  }else{
+    soundEnabled=false;
+    localStorage.removeItem(soundKey());
+  }
+  updateSoundControl();
+};
+document.addEventListener('pointerdown',()=>{
+  if(soundEnabled)enableCashierAudio();
+},{once:true});
 async function start(){
   try{
     const me=await api('/auth/v1/user');
@@ -90,6 +140,8 @@ async function start(){
     if(!branchList.length)throw new Error('لا يوجد فرع لهذا المطعم');
     ctx={rid:st[0].restaurant_id,bid:branchList[0].id,mode:st[0].restaurants.system_mode||'online_cashier'};
     $('cashierOnlyCreate').classList.toggle('hide',ctx.mode!=='cashier_only');
+    soundEnabled=ctx.mode==='online_cashier'&&localStorage.getItem('pager-cashier-sound:'+ctx.rid)==='1';
+    updateSoundControl();
     const savedBranch=localStorage.getItem('pager-cashier-branch:'+ctx.rid);
     if(branchList.some(x=>x.id===savedBranch))ctx.bid=savedBranch;
     $('rn').textContent=st[0].restaurants.name;
@@ -103,7 +155,7 @@ $('branchSelect').onchange=()=>{
   const selected=branchList.find(x=>x.id===$('branchSelect').value);
   if(!selected)return;
   ctx.bid=selected.id;localStorage.setItem('pager-cashier-branch:'+ctx.rid,ctx.bid);$('bn').textContent=selected.name;
-  orders=[];$('list').innerHTML='<p class="empty">جاري تحميل طلبات هذا الفرع...</p>';
+  orders=[];seenOrderIds=null;$('list').innerHTML='<p class="empty">جاري تحميل طلبات هذا الفرع...</p>';
   $('loadMessage').textContent='';
   load();
 };
@@ -114,6 +166,12 @@ async function load(){
   try{
     const latest=await api('/rest/v1/orders?select=id,number,invoice_number,token,status,total_amount,table_number,customer_phone&branch_id=eq.'+branchId+'&status=in.(preparing,ready)&order=number.desc');
     if(requestId!==loadSequence||!ctx||ctx.bid!==branchId)return;
+    if(seenOrderIds===null){seenOrderIds=new Set(latest.map(o=>o.id));}
+    else{
+      const incoming=latest.filter(o=>!seenOrderIds.has(o.id));
+      latest.forEach(o=>seenOrderIds.add(o.id));
+      if(incoming.length&&ctx.mode==='online_cashier')playOrderAlert();
+    }
     orders=latest;
     await Promise.all(orders.map(async o=>{
       try{o.items=await api('/rest/v1/order_items?select=item_name,quantity,line_total&order_id=eq.'+o.id)}catch(e){o.items=[];o.itemsError=true}
