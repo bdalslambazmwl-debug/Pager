@@ -3,7 +3,7 @@
 
 create or replace function public.owner_update_google_review_url(
   p_restaurant_id uuid,
-  p_url text
+  p_google_review_url text
 )
 returns void
 language plpgsql
@@ -15,9 +15,9 @@ begin
     raise exception 'Authentication required';
   end if;
 
-  if p_url is not null and (
-    length(p_url) > 2048
-    or p_url !~ '^https://[^[:space:]]+$'
+  if p_google_review_url is not null and (
+    length(p_google_review_url) > 2048
+    or p_google_review_url !~ '^https://[^[:space:]]+$'
   ) then
     raise exception 'A valid HTTPS review URL is required';
   end if;
@@ -33,7 +33,7 @@ begin
   end if;
 
   update public.restaurants
-  set google_review_url = p_url
+  set google_review_url = p_google_review_url
   where id = p_restaurant_id;
 end;
 $$;
