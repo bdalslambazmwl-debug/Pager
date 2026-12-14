@@ -32,16 +32,14 @@ let ac=null,last='',soundEnabled=localStorage.getItem('pager-customer-sound:'+t)
 let alertTimer=null,alertStopped=localStorage.getItem('pager-customer-alert-stopped:'+t)==='1';
 $('snd').textContent=soundEnabled?'التنبيه محفوظ — اضغط لتشغيل الصوت':'فعّل التنبيه الصوتي';
 function ctx(){if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();return ac}
-function playFiveBeeps(){
+function playRing(){
   if(!ac||ac.state!=='running')return;
-  for(let i=0;i<5;i++){
-    const o=ac.createOscillator(),g=ac.createGain();
-    o.type='sine';o.frequency.value=880;
-    g.gain.setValueAtTime(.18,ac.currentTime+i*.55);
-    o.connect(g);g.connect(ac.destination);
-    const start=ac.currentTime+i*.55;o.start(start);o.stop(start+.28);
-  }
-  if(navigator.vibrate)navigator.vibrate([180,100,180,100,180,100,180,100,180]);
+  const o=ac.createOscillator(),g=ac.createGain();
+  o.type='sine';o.frequency.value=880;
+  g.gain.setValueAtTime(.18,ac.currentTime);
+  o.connect(g);g.connect(ac.destination);
+  o.start();o.stop(ac.currentTime+.32);
+  if(navigator.vibrate)navigator.vibrate(220);
 }
 function stopAlert(){
   if(alertTimer){clearInterval(alertTimer);alertTimer=null;}
@@ -49,7 +47,7 @@ function stopAlert(){
 }
 function startAlert(){
   if(!soundEnabled||!ac||ac.state!=='running'||alertStopped||last!=='ready'||alertTimer)return;
-  playFiveBeeps();
+  playRing();
   alertTimer=setInterval(playFiveBeeps,4000);
   $('snd').textContent='إيقاف التنبيه';
 }
