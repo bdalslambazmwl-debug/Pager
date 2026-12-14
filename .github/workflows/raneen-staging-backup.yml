@@ -7,6 +7,8 @@ on:
     paths:
       - ".github/workflows/raneen-staging-backup.yml"
       - "supabase/migrations/20261215100000_cashier_assignment_rpc.sql"
+      - "supabase/migrations/20261215110000_admin_update_restaurant_modes.sql"
+      - "supabase/migrations/20261215120000_customer_invoice_qr_status.sql"
   schedule:
     - cron: "0 2 * * *" # Daily at 05:00 Riyadh time
   workflow_dispatch:
@@ -158,18 +160,25 @@ jobs:
               f.write("SUPABASE_DB_URL=" + url + "\n")
           PY
 
-      - name: Apply only the cashier assignment migration after backup succeeds
+      - name: Apply reviewed additive Staging migrations after backup succeeds
         run: |
           set -euo pipefail
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 \
             -f supabase/migrations/20261215100000_cashier_assignment_rpc.sql
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261215110000_admin_update_restaurant_modes.sql
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261215120000_customer_invoice_qr_status.sql
 
-      - name: Verify Staging RPC and capacity trigger
+      - name: Verify cashier, admin mode and customer QR RPCs on Staging
         run: |
           set -euo pipefail
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -Atc "
             select
               (to_regprocedure('public.manage_cashier_assignment_v2(uuid,uuid,uuid,boolean)') is not null)
+              and (to_regprocedure('public.admin_update_restaurant_modes(uuid,text,text)') is not null)
+              and (to_regprocedure('public.customer_invoice_status_by_token(uuid)') is not null)
+              and (to_regprocedure('public.customer_google_review_url_by_token(uuid)') is not null)
               and exists (
                 select 1 from pg_trigger t
                 join pg_class c on c.oid = t.tgrelid
@@ -180,4 +189,4 @@ jobs:
                   and not t.tgisinternal
               );
           " | grep -qx t
-          echo "Staging migration verified."
+          echo "Staging migrations verified."
