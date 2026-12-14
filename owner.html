@@ -315,6 +315,7 @@ let branchReportExportRows = [];
 let historyBranchNames = new Map();
 let branches = [];
 let editingBranchId = null;
+let recoveryMode = false;
 
 async function loadBranches() {
   const container = $("branches");
@@ -1237,9 +1238,15 @@ async function initialize() {
 
   client.auth.onAuthStateChange((event, session) => {
     if (event === "PASSWORD_RECOVERY" && session) {
+      recoveryMode = true;
       showRecovery();
     }
   });
+
+  // A recovery link carries type=recovery in the URL fragment.
+  // Keep the recovery form visible instead of opening the dashboard.
+  const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+  recoveryMode = hashParams.get("type") === "recovery";
 
   const {data, error} = await client.auth.getSession();
 
@@ -1249,9 +1256,18 @@ async function initialize() {
     return;
   }
 
+  if (recoveryMode) {
+    showRecovery();
+    return;
+  }
+
   if (data.session) {
     const {data:userData} = await client.auth.getUser();
     accountEmail = userData?.user?.email || "";
+    if (recoveryMode) {
+      showRecovery();
+      return;
+    }
     await loadDashboard();
   } else {
     showLogin();
