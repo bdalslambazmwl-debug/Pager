@@ -1,0 +1,161 @@
+-- Pager onboarding preflight: READ-ONLY, one query, no schema or data changes.
+-- Run first on STAGING. Review the returned rows before designing any migration.
+-- This query intentionally reports counts and metadata only; it does not expose emails,
+-- passwords, tokens, invoice values, customer details, or secret keys.
+
+with table_inventory as (
+  select
+    'table_inventory'::text as section,
+    c.relname::text as item,
+    jsonb_build_object(
+      'exists', c.oid is not null,
+      'rls_enabled', coalesce(c.relrowsecurity, false),
+      'rls_forced', coalesce(c.relforcerowsecurity, false)
+    ) as details
+  from (values
+    ('restaurants'), ('branches'), ('staff'), ('cashier_accounts'),
+    ('orders'), ('order_items'), ('menu_categories'), ('menu_items'),
+    ('subscriptions'), ('subscription_payments'), ('platform_admins')
+  ) v(table_name)
+  left join pg_namespace n on n.nspname = 'public'
+  left join pg_class c on c.relnamespace = n.oid and c.relname = v.table_name
+),
+column_inventory as (
+  select
+    'columns'::text as section,
+    c.table_name || '.' || c.column_name as item,
+    jsonb_build_object(
+      'data_type', c.data_type,
+      'is_nullable', c.is_nullable,
+      'column_default', c.column_default
+    ) as details
+  from information_schema.columns c
+  where c.table_schema = 'public'
+    and c.table_name in (
+      'restaurants','branches','staff','cashier_accounts','orders',
+      'subscriptions','subscription_payments'
+    )
+),
+policy_inventory as (
+  select
+    'rls_policies'::text as section,
+    p.tablename || '.' || p.policyname as item,
+    jsonb_build_object(
+      'command', p.cmd,
+      'roles', p.roles,
+      'using', p.qual,
+      'with_check', p.with_check
+    ) as details
+  from pg_policies p
+  where p.schemaname = 'public'
+    and p.tablename in (
+      'restaurants','branches','staff','cashier_accounts','orders',
+      'order_items','menu_categories','menu_items','subscriptions',
+      'subscription_payments'
+    )
+),
+constraint_inventory as (
+  select
+    'constraints'::text as section,
+    rel.relname || '.' || con.conname as item,
+    jsonb_build_object(
+      'type', con.contype,
+      'validated', con.convalidated,
+      'definition', pg_get_constraintdef(con.oid)
+    ) as details
+  from pg_constraint con
+  join pg_class rel on rel.oid = con.conrelid
+  join pg_namespace ns on ns.oid = rel.relnamespace
+  where ns.nspname = 'public'
+    and rel.relname in (
+      'restaurants','branches','staff','cashier_accounts','orders'
+    )
+),
+function_inventory as (
+  select
+    'security_functions'::text as section,
+    p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as item,
+    jsonb_build_object(
+      'security_definer', p.prosecdef,
+      'volatility', p.provolatile,
+      'execute_acl', coalesce(p.proacl::text, 'default')
+    ) as details
+  from pg_proc p
+  join pg_namespace ns on ns.oid = p.pronamespace
+  where ns.nspname = 'public'
+    and p.proname in (
+      'is_platform_admin','my_restaurants','is_active_cashier_for_branch',
+      'manage_cashier_assignment','create_cashier_only_order',
+      'update_cashier_order','customer_invoice_status_by_token',
+      'customer_google_review_url_by_token','admin_update_restaurant_modes'
+    )
+),
+staff_summary as (
+  select
+    'data_preflight'::text as section,
+    'staff_cashiers'::text as item,
+    jsonb_build_object(
+      'cashier_staff_rows',
+        count(*) filter (where to_jsonb(s)->>'role' = 'cashier'),
+      'cashier_rows_without_branch',
+        count(*) filter (
+          where to_jsonb(s)->>'role' = 'cashier'
+            and nullif(to_jsonb(s)->>'branch_id', '') is null
+        ),
+      'staff_rows_total', count(*)
+    ) as details
+  from public.staff s
+),
+restaurant_summary as (
+  select
+    'data_preflight'::text as section,
+    'restaurant_modes'::text as item,
+    jsonb_build_object(
+      'restaurants_total', count(*),
+      'cashier_only_count',
+        count(*) filter (where to_jsonb(r)->>'system_mode' = 'cashier_only'),
+      'online_cashier_count',
+        count(*) filter (where to_jsonb(r)->>'system_mode' = 'online_cashier'),
+      'self_service_count',
+        count(*) filter (where to_jsonb(r)->>'management_mode' = 'self_service'),
+      'managed_by_platform_count',
+        count(*) filter (where to_jsonb(r)->>'management_mode' = 'managed_by_raneen')
+    ) as details
+  from public.restaurants r
+),
+cashier_summary as (
+  select
+    'data_preflight'::text as section,
+    'cashier_accounts'::text as item,
+    jsonb_build_object(
+      'accounts_total', count(*),
+      'active_accounts', count(*) filter (where is_active),
+      'inactive_accounts', count(*) filter (where not is_active),
+      'branches_with_more_than_two_accounts', (
+        select count(*)
+        from (
+          select restaurant_id, branch_id
+          from public.cashier_accounts
+          group by restaurant_id, branch_id
+          having count(*) > 2
+        ) over_limit
+      )
+    ) as details
+  from public.cashier_accounts
+)
+select section, item, details from table_inventory
+union all
+select section, item, details from column_inventory
+union all
+select section, item, details from policy_inventory
+union all
+select section, item, details from constraint_inventory
+union all
+select section, item, details from function_inventory
+union all
+select section, item, details from staff_summary
+union all
+select section, item, details from restaurant_summary
+union all
+select section, item, details from cashier_summary
+order by section, item;
