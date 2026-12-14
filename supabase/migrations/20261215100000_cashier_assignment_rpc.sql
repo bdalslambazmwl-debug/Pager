@@ -18,9 +18,7 @@ as $$
 declare
   v_account_id uuid;
 begin
-  if auth.uid() is null and current_user <> 'service_role' then
-    raise exception 'Trusted service role required';
-  end if;
+  -- Execution is restricted to service_role by the grants below.
   if p_user_id is null or p_restaurant_id is null or p_active is null then
     raise exception 'Invalid cashier assignment request';
   end if;
