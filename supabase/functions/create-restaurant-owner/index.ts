@@ -22,22 +22,26 @@ Deno.serve(async (req: Request) => {
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  const publishableKeysRaw = Deno.env.get("SUPABASE_PUBLISHABLE_KEYS");
-  const secretKeysRaw = Deno.env.get("SUPABASE_SECRET_KEYS");
   const authorization = req.headers.get("Authorization");
 
-  let publishableKey = "";
-  let secretKey = "";
-  try {
-    publishableKey = publishableKeysRaw
-      ? JSON.parse(publishableKeysRaw).default ?? ""
-      : "";
-    secretKey = secretKeysRaw
-      ? JSON.parse(secretKeysRaw).default ?? ""
-      : "";
-  } catch {
-    return respond({ error: "Supabase API keys are not valid JSON" }, 500);
-  }
+  const readKey = (raw: string | undefined) => {
+    if (!raw) return "";
+    try {
+      const parsed = JSON.parse(raw);
+      return typeof parsed === "string" ? parsed : parsed.default ?? "";
+    } catch {
+      return raw;
+    }
+  };
+
+  const publishableKey = readKey(
+    Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") ??
+    Deno.env.get("SUPABASE_ANON_KEY"),
+  );
+  const secretKey = readKey(
+    Deno.env.get("SUPABASE_SECRET_KEYS") ??
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"),
+  );
 
   if (!supabaseUrl || !publishableKey || !secretKey || !authorization) {
     return respond({ error: "Supabase URL, publishable key, secret key, or user authorization is missing" }, 500);
