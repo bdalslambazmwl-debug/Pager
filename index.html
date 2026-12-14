@@ -219,9 +219,27 @@ $('list').onclick=async e=>{
     catch(e){alert('تعذر حفظ رقم الفاتورة: '+e.message);b.disabled=false}
     return;
   }
-  b.disabled=true;
+  const previousStatus=o.status;
   const nextStatus=b.dataset.a==='ready'?'ready':'collected';
-  try{await api('/rest/v1/rpc/update_cashier_order',{method:'POST',body:JSON.stringify({p_order_id:o.id,p_status:nextStatus,p_invoice_number:null})});await load()}catch(e){alert(e.message)}
+  // تحديث واجهة الكاشير فوراً، ثم تأكيد التغيير من قاعدة البيانات.
+  if(nextStatus==='collected'){
+    orders=orders.filter(x=>x.id!==o.id);
+  }else{
+    o.status='ready';
+  }
+  draw();
+  try{
+    await api('/rest/v1/rpc/update_cashier_order',{method:'POST',body:JSON.stringify({p_order_id:o.id,p_status:nextStatus,p_invoice_number:null})});
+    await load();
+  }catch(e){
+    if(nextStatus==='collected'){
+      if(!orders.some(x=>x.id===o.id))orders.unshift(o);
+    }else{
+      o.status=previousStatus;
+    }
+    draw();
+    alert('لم يتم حفظ الحالة في قاعدة البيانات: '+e.message);
+  }
 };
 
 function showQR(o){
