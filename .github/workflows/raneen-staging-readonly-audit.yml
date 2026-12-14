@@ -53,7 +53,7 @@ jobs:
 
           url = template.replace(marker, quote(password, safe=""))
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
-              env.write("SUPABASE_DB_URL=" + url + "\\n")
+              env.write("SUPABASE_DB_URL=" + url + "\n")
           PY
 
       - name: Run the single read-only onboarding audit
