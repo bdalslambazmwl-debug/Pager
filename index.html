@@ -300,6 +300,10 @@ $('go').onclick=async()=>{
 $('forgot').onclick=async()=>{
   $('err').textContent='';
   const email=$('em').value.trim();
+  if(!email.includes('@')){
+    $('err').textContent='حسابات اسم المستخدم تستعيد كلمة مرورها من مالك المطعم.';
+    $('em').focus();return;
+  }
   if(!email){$('err').textContent='اكتب البريد الإلكتروني أولاً.';$('em').focus();return}
   try{
     const client=window.supabase.createClient(U,K);
