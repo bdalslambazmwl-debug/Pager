@@ -95,7 +95,8 @@ function render(o){
   if(o.status!=='ready'&&last==='ready'){stopAlert();alertStopped=false;localStorage.removeItem('pager-customer-alert-stopped:'+t);}
   last=o.status;
   if(o.status==='ready'){
-    if(alertStopped){$('snd').textContent='تم إيقاف التنبيه';}
+    if(alertTimer){$('snd').textContent='إيقاف التنبيه';}
+    else if(alertStopped){$('snd').textContent='تم إيقاف التنبيه';}
     else if(becameReady&&soundEnabled&&ac&&ac.state==='running')startAlert();
     else $('snd').textContent=soundEnabled?'التنبيه مفعّل — يصدر الصوت عند جاهزية الطلب':'فعّل التنبيه الصوتي';
   }else if(soundEnabled){$('snd').textContent='التنبيه الصوتي مفعّل';}
