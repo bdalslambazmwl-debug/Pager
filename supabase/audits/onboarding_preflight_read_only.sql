@@ -136,6 +136,4 @@ union all
 select section, item, details from staff_summary
 union all
 select section, item, details from restaurant_summary
-union all
-select section, item, details from cashier_summary
 order by section, item;
