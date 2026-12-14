@@ -1,5 +1,5 @@
--- Narrow owner-only update for the restaurant Google review URL.
--- Safe additive migration: does not change existing data or table privileges.
+-- Preserve the existing owner/manager review-link permission for self-service restaurants.
+-- Additive function definition; no existing data is changed.
 
 create or replace function public.owner_update_google_review_url(
   p_restaurant_id uuid,
@@ -25,16 +25,23 @@ begin
   if not exists (
     select 1
     from public.staff s
+    join public.restaurants r on r.id = s.restaurant_id
     where s.user_id = auth.uid()
       and s.restaurant_id = p_restaurant_id
-      and s.role = 'owner'
+      and s.role in ('owner', 'manager')
+      and r.management_mode = 'self_service'
   ) then
     raise exception 'Not authorized to update this restaurant';
   end if;
 
   update public.restaurants
   set google_review_url = p_google_review_url
-  where id = p_restaurant_id;
+  where id = p_restaurant_id
+    and management_mode = 'self_service';
+
+  if not found then
+    raise exception 'Restaurant not found or owner management is disabled';
+  end if;
 end;
 $$;
 
