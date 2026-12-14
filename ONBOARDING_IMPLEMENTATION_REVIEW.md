@@ -39,6 +39,11 @@ These are candidates for selective porting only, after schema and runtime checks
 5. **Backup and restore are not yet proven operational.**
    Workflow definitions exist on the preparation branch, but no successful current backup artifact and restore test have been evidenced. A workflow file alone is not proof of recoverability.
 
+## Read-only preflight artifact
+
+- Added `supabase/audits/onboarding_preflight_read_only.sql` to inspect table/column presence, RLS flags, policies, constraints, security-function metadata, restaurant modes, and legacy cashier branch-mapping counts. It is a single read-only query and avoids assuming that the proposed `cashier_accounts` table already exists.
+- This file has not been run against any Supabase project; its output still needs to be reviewed on Staging first.
+
 ## Next safe implementation sequence
 
 1. Confirm the exact production and staging schemas read-only, especially existing cashier staff rows and branch assignments.
