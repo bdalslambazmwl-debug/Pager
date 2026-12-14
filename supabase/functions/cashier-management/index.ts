@@ -386,7 +386,7 @@ Deno.serve(async (req: Request) => {
         .eq("id", accountId).eq("restaurant_id", restaurantId).maybeSingle();
       if (accountError || !account) return respond({ error: "حساب الكاشير غير موجود." }, 404);
 
-      const { error: assignmentError } = await admin.rpc("manage_cashier_assignment", {
+      const { error: assignmentError } = await admin.rpc("manage_cashier_assignment_v2", {
         p_user_id: account.user_id,
         p_restaurant_id: restaurantId,
         p_branch_id: branchId,
@@ -475,7 +475,7 @@ Deno.serve(async (req: Request) => {
         }, 404);
       }
 
-      const { error: assignmentError } = await admin.rpc("manage_cashier_assignment", {
+      const { error: assignmentError } = await admin.rpc("manage_cashier_assignment_v2", {
         p_user_id: account.user_id,
         p_restaurant_id: restaurantId,
         p_branch_id: account.branch_id,
