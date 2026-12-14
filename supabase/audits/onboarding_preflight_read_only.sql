@@ -32,8 +32,9 @@ column_inventory as (
   from information_schema.columns c
   where c.table_schema = 'public'
     and c.table_name in (
-      'restaurants','branches','staff','cashier_accounts','orders',
-      'subscriptions','subscription_payments'
+      'restaurants','branches','staff','cashier_accounts','orders','order_items',
+      'menu_categories','menu_items','subscriptions','subscription_payments',
+      'platform_admins'
     )
 ),
 policy_inventory as (
@@ -51,7 +52,7 @@ policy_inventory as (
     and p.tablename in (
       'restaurants','branches','staff','cashier_accounts','orders',
       'order_items','menu_categories','menu_items','subscriptions',
-      'subscription_payments'
+      'subscription_payments','platform_admins'
     )
 ),
 constraint_inventory as (
@@ -68,7 +69,9 @@ constraint_inventory as (
   join pg_namespace ns on ns.oid = rel.relnamespace
   where ns.nspname = 'public'
     and rel.relname in (
-      'restaurants','branches','staff','cashier_accounts','orders'
+      'restaurants','branches','staff','cashier_accounts','orders',
+      'order_items','menu_categories','menu_items','subscriptions',
+      'subscription_payments','platform_admins'
     )
 ),
 function_inventory as (
