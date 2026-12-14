@@ -2,24 +2,31 @@ name: Deploy Create Restaurant Owner Function
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - feature/restaurant-operating-modes
-    paths:
-      - "supabase/functions/create-restaurant-owner/**"
-      - ".github/workflows/deploy-create-restaurant-owner.yml"
+    inputs:
+      confirm_staging:
+        description: "Type DEPLOY-STAGING to deploy to staging only"
+        required: true
+        type: string
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Validate staging confirmation
+        env:
+          CONFIRM_STAGING: ${{ github.event.inputs.confirm_staging }}
+        run: |
+          if [ "$CONFIRM_STAGING" != "DEPLOY-STAGING" ]; then
+            echo "Deployment blocked."
+            exit 1
+          fi
+      - name: Checkout current development branch
         uses: actions/checkout@v4
 
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v1
 
-      - name: Deploy owner invitation function
-        run: supabase functions deploy create-restaurant-owner --project-ref vssbdzwvztgvwlxbsjym
+      - name: Deploy owner invitation function to staging only
+        run: supabase functions deploy create-restaurant-owner --project-ref kzgwggoiymsuyypgpbcf
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
