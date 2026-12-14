@@ -12,7 +12,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_branch_id uuid;
   v_count integer;
@@ -43,9 +43,9 @@ begin
 
   return new;
 end;
-$;
+$$;
 
-do $
+do $$
 begin
   if not exists (
     select 1
@@ -64,7 +64,7 @@ begin
     execute function public.pager_enforce_cashier_account_limit();
   end if;
 end;
-$;
+$$;
 
 revoke all on function public.pager_enforce_cashier_account_limit()
   from public, anon, authenticated;
