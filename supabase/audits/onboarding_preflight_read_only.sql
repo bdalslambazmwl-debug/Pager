@@ -88,7 +88,8 @@ function_inventory as (
   where ns.nspname = 'public'
     and p.proname in (
       'is_platform_admin','my_restaurants','is_active_cashier_for_branch',
-      'manage_cashier_assignment','create_cashier_only_order',
+      'manage_cashier_assignment','manage_cashier_assignment_v2',
+      'create_cashier_only_order',
       'update_cashier_order','customer_invoice_status_by_token',
       'customer_google_review_url_by_token','admin_update_restaurant_modes'
     )
