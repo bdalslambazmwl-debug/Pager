@@ -70,6 +70,11 @@
         <option value="online_cashier">طلبات إلكترونية + كاشير</option>
         <option value="cashier_only">كاشير فقط</option>
       </select>
+      <label for="restaurantManagementMode">طريقة إدارة المطعم</label>
+      <select id="restaurantManagementMode">
+        <option value="self_service">إدارة ذاتية بواسطة المالك</option>
+        <option value="managed_by_raneen">إدارة بواسطة رنين</option>
+      </select>
       <button id="addRestaurantBtn">إضافة المطعم</button>
     </section>
 
@@ -219,7 +224,7 @@
     showMessage("جاري تحميل البيانات...");
 
     const [r, b, s, p] = await Promise.all([
-      client.from("restaurants").select("id,name,slug,system_mode,created_at").order("created_at", {ascending:false}),
+      client.from("restaurants").select("id,name,slug,system_mode,management_mode,created_at").order("created_at", {ascending:false}),
       client.from("branches").select("id,restaurant_id,name"),
       client.from("subscriptions").select("id,restaurant_id,branch_id,plan_name,amount,status,starts_at,ends_at,created_at").order("created_at", {ascending:false}),
       client.from("subscription_payments").select("id,restaurant_id,subscription_id,amount,payment_date,payment_method,reference_number,notes,status,created_at").order("payment_date", {ascending:false})
@@ -395,6 +400,12 @@
         (item.system_mode === "cashier_only" ? "كاشير فقط" : "طلبات إلكترونية + كاشير");
       div.appendChild(modeLine);
 
+      const managementLine = document.createElement("div");
+      managementLine.className = "help";
+      managementLine.textContent = "طريقة الإدارة: " +
+        (item.management_mode === "managed_by_raneen" ? "إدارة بواسطة رنين" : "إدارة ذاتية بواسطة المالك");
+      div.appendChild(managementLine);
+
       const modeSelect = document.createElement("select");
       modeSelect.dataset.modeFor = item.id;
       modeSelect.innerHTML =
@@ -407,8 +418,16 @@
       saveMode.type = "button";
       saveMode.className = "secondary";
       saveMode.dataset.saveMode = item.id;
-      saveMode.textContent = "حفظ نوع النظام";
+      saveMode.textContent = "حفظ الإعدادات";
       div.appendChild(saveMode);
+
+      const managementSelect = document.createElement("select");
+      managementSelect.dataset.managementModeFor = item.id;
+      managementSelect.innerHTML =
+        '<option value="self_service">إدارة ذاتية بواسطة المالك</option>' +
+        '<option value="managed_by_raneen">إدارة بواسطة رنين</option>';
+      managementSelect.value = item.management_mode || "self_service";
+      div.appendChild(managementSelect);
 
       const branchLine = document.createElement("div");
       branchLine.className = "help";
@@ -457,7 +476,8 @@
     }
 
     const system_mode = $("restaurantMode").value || "online_cashier";
-    const { error } = await client.from("restaurants").insert({name, slug, system_mode});
+    const management_mode = $("restaurantManagementMode").value || "self_service";
+    const { error } = await client.from("restaurants").insert({name, slug, system_mode, management_mode});
     if (error) return showMessage(error.message, true);
 
     $("restaurantName").value = "";
@@ -470,14 +490,17 @@
     if (!button) return;
     const restaurantId = button.dataset.saveMode;
     const select = $("restaurantsList").querySelector('[data-mode-for="' + restaurantId + '"]');
-    if (!select) return;
+    const managementSelect = $("restaurantsList").querySelector('[data-management-mode-for="' + restaurantId + '"]');
+    if (!select || !managementSelect) return;
     button.disabled = true;
-    const { error } = await client.from("restaurants")
-      .update({system_mode: select.value})
-      .eq("id", restaurantId);
+    const { error } = await client.rpc("admin_update_restaurant_modes", {
+      p_restaurant_id: restaurantId,
+      p_system_mode: select.value,
+      p_management_mode: managementSelect.value
+    });
     button.disabled = false;
-    if (error) return showMessage("تعذر حفظ نوع النظام: " + error.message, true);
-    showMessage("تم تحديث نوع نظام المطعم.");
+    if (error) return showMessage("تعذر حفظ إعدادات المطعم: " + error.message, true);
+    showMessage("تم تحديث نوع النظام وطريقة الإدارة.");
     await loadData();
   };
 
