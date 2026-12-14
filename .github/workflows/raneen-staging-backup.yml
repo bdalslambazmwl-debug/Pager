@@ -155,13 +155,13 @@ jobs:
 
           url = template.replace(marker, quote(password, safe=""))
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
-              f.write("SUPABASE_DB_URL=" + url + "\\n")
+              f.write("SUPABASE_DB_URL=" + url + "\n")
           PY
 
       - name: Apply only the cashier assignment migration after backup succeeds
         run: |
           set -euo pipefail
-          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 \\
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 \
             -f supabase/migrations/20261215100000_cashier_assignment_rpc.sql
 
       - name: Verify Staging RPC and capacity trigger
