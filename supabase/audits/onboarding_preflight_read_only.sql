@@ -122,26 +122,6 @@ restaurant_summary as (
         count(*) filter (where to_jsonb(r)->>'management_mode' = 'managed_by_raneen')
     ) as details
   from public.restaurants r
-),
-cashier_summary as (
-  select
-    'data_preflight'::text as section,
-    'cashier_accounts'::text as item,
-    jsonb_build_object(
-      'accounts_total', count(*),
-      'active_accounts', count(*) filter (where is_active),
-      'inactive_accounts', count(*) filter (where not is_active),
-      'branches_with_more_than_two_accounts', (
-        select count(*)
-        from (
-          select restaurant_id, branch_id
-          from public.cashier_accounts
-          group by restaurant_id, branch_id
-          having count(*) > 2
-        ) over_limit
-      )
-    ) as details
-  from public.cashier_accounts
 )
 select section, item, details from table_inventory
 union all
