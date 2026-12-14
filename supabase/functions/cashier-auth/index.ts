@@ -74,7 +74,9 @@ Deno.serve(async (req: Request) => {
     // Supabase secret API keys are passed in apikey, not Authorization.
     const adminFetch: typeof fetch = (input, init) => {
       const headers = new Headers(init?.headers);
-      headers.delete("Authorization");
+      if (secret.startsWith("sb_secret_")) {
+        headers.delete("Authorization");
+      }
       return fetch(input, { ...init, headers });
     };
     const lookup = createClient(url, secret, {
