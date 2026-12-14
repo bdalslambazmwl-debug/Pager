@@ -48,7 +48,7 @@ function stopAlert(){
 function startAlert(){
   if(!soundEnabled||!ac||ac.state!=='running'||alertStopped||last!=='ready'||alertTimer)return;
   playRing();
-  alertTimer=setInterval(playFiveBeeps,4000);
+  alertTimer=setInterval(playRing,1100);
   $('snd').textContent='إيقاف التنبيه';
 }
 $('snd').onclick=async()=>{
@@ -100,6 +100,12 @@ function render(o){
     else $('snd').textContent=soundEnabled?'التنبيه مفعّل — يصدر الصوت عند جاهزية الطلب':'فعّل التنبيه الصوتي';
   }else if(soundEnabled){$('snd').textContent='التنبيه الصوتي مفعّل';}
 }
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible'&&last==='ready'&&soundEnabled&&!alertStopped&&ac&&ac.state==='suspended'){
+    ac.resume().catch(()=>{});
+  }
+});
+
 async function poll(){
   if(!t){
     $('n').textContent='—';
