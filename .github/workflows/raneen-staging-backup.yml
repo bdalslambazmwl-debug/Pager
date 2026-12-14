@@ -169,7 +169,7 @@ jobs:
           set -euo pipefail
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -Atc "
             select
-              (to_regprocedure('public.manage_cashier_assignment(uuid,uuid,uuid,boolean)') is not null)
+              (to_regprocedure('public.manage_cashier_assignment_v2(uuid,uuid,uuid,boolean)') is not null)
               and exists (
                 select 1 from pg_trigger t
                 join pg_class c on c.oid = t.tgrelid
