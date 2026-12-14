@@ -127,6 +127,52 @@ restaurant_summary as (
         count(*) filter (where to_jsonb(r)->>'management_mode' = 'managed_by_raneen')
     ) as details
   from public.restaurants r
+),
+cashier_account_summary as (
+  select
+    'data_preflight'::text as section,
+    'cashier_account_assignments'::text as item,
+    jsonb_build_object(
+      'cashier_accounts_total', count(*),
+      'accounts_without_branch',
+        count(*) filter (where ca.branch_id is null),
+      'accounts_without_staff_link',
+        count(*) filter (
+          where not exists (
+            select 1 from public.staff s
+            where s.user_id = ca.user_id
+              and s.restaurant_id = ca.restaurant_id
+              and s.role = 'cashier'
+          )
+        ),
+      'accounts_with_branch_mismatch',
+        count(*) filter (
+          where ca.branch_id is not null and not exists (
+            select 1 from public.branches b
+            where b.id = ca.branch_id
+              and b.restaurant_id = ca.restaurant_id
+          )
+        )
+    ) as details
+  from public.cashier_accounts ca
+),
+cashier_branch_capacity as (
+  select
+    'data_preflight'::text as section,
+    'cashier_branch_capacity'::text as item,
+    jsonb_build_object(
+      'assigned_branches_total', count(*),
+      'branches_over_two_cashiers',
+        count(*) filter (where cashier_count > 2),
+      'maximum_cashiers_on_one_branch',
+        coalesce(max(cashier_count), 0)
+    ) as details
+  from (
+    select branch_id, count(*) as cashier_count
+    from public.cashier_accounts
+    where is_active = true and branch_id is not null
+    group by branch_id
+  ) branch_counts
 )
 select section, item, details from table_inventory
 union all
@@ -141,4 +187,8 @@ union all
 select section, item, details from staff_summary
 union all
 select section, item, details from restaurant_summary
+union all
+select section, item, details from cashier_account_summary
+union all
+select section, item, details from cashier_branch_capacity
 order by section, item;
