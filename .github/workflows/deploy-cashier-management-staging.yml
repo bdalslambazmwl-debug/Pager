@@ -20,8 +20,10 @@ jobs:
             echo "Deployment blocked."
             exit 1
           fi
-      - name: Checkout current development branch
+      - name: Checkout staging development branch
         uses: actions/checkout@v4
+        with:
+          ref: release/customer-onboarding-from-main
 
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v1
