@@ -10,7 +10,7 @@ on:
       backup_run_id:
         description: "Successful backup workflow run ID to test"
         required: true
-        default: "49072917646"
+        default: "49381235618"
         type: string
 
 permissions:
