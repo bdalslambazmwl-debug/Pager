@@ -1,0 +1,73 @@
+name: Raneen Staging Read-only Database Audit
+
+on:
+  push:
+    branches:
+      - release/customer-onboarding-from-main
+    paths:
+      - ".github/workflows/raneen-staging-readonly-audit.yml"
+      - "supabase/audits/onboarding_preflight_read_only.sql"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the reviewed integration branch
+        uses: actions/checkout@v4
+        with:
+          ref: release/customer-onboarding-from-main
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Validate and prepare Staging database URL
+        env:
+          DB_URL_TEMPLATE: ${{ secrets.RANEEN_STAGING_DATABASE_URL }}
+          DB_PASSWORD: ${{ secrets.RANEEN_STAGING_DATABASE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$DB_URL_TEMPLATE" || { echo "Missing RANEEN_STAGING_DATABASE_URL secret."; exit 1; }
+          test -n "$DB_PASSWORD" || { echo "Missing RANEEN_STAGING_DATABASE_PASSWORD secret."; exit 1; }
+          python3 - <<'PY'
+          import os
+          from urllib.parse import quote, urlsplit
+
+          template = os.environ["DB_URL_TEMPLATE"]
+          password = os.environ["DB_PASSWORD"]
+          marker = "[YOUR-PASSWORD]"
+          staging_ref = "kzgwggoiymsuyypgpbcf"
+          production_ref = "vssbdzwvztgvwlxbsjym"
+
+          if not template.startswith("postgresql://") or template.count(marker) != 1:
+              raise SystemExit("Audit blocked: expected a PostgreSQL URL template with one password placeholder.")
+          parsed = urlsplit(template.replace(marker, "password-placeholder"))
+          identity = f"{parsed.hostname or ''} {parsed.username or ''}".lower()
+          if staging_ref not in identity or production_ref in template.lower():
+              raise SystemExit("Audit blocked: database URL is not the approved Staging endpoint.")
+
+          url = template.replace(marker, quote(password, safe=""))
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              env.write("SUPABASE_DB_URL=" + url + "\\n")
+          PY
+
+      - name: Run the single read-only onboarding audit
+        run: |
+          set -euo pipefail
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -P pager=off \
+            -f supabase/audits/onboarding_preflight_read_only.sql \
+            | tee raneen-staging-readonly-audit.txt
+          test -s raneen-staging-readonly-audit.txt
+
+      - name: Save the audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: raneen-staging-readonly-audit
+          path: raneen-staging-readonly-audit.txt
+          retention-days: 14
+          if-no-files-found: error
