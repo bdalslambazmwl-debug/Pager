@@ -414,13 +414,6 @@
       modeSelect.value = item.system_mode || "online_cashier";
       div.appendChild(modeSelect);
 
-      const saveMode = document.createElement("button");
-      saveMode.type = "button";
-      saveMode.className = "secondary";
-      saveMode.dataset.saveMode = item.id;
-      saveMode.textContent = "حفظ الإعدادات";
-      div.appendChild(saveMode);
-
       const managementSelect = document.createElement("select");
       managementSelect.dataset.managementModeFor = item.id;
       managementSelect.innerHTML =
@@ -428,6 +421,13 @@
         '<option value="managed_by_raneen">إدارة بواسطة رنين</option>';
       managementSelect.value = item.management_mode || "self_service";
       div.appendChild(managementSelect);
+
+      const saveMode = document.createElement("button");
+      saveMode.type = "button";
+      saveMode.className = "secondary";
+      saveMode.dataset.saveMode = item.id;
+      saveMode.textContent = "حفظ الإعدادات";
+      div.appendChild(saveMode);
 
       const branchLine = document.createElement("div");
       branchLine.className = "help";
