@@ -41,7 +41,7 @@ header button{width:auto;margin:0;padding:8px 14px}
 <main>
 <section id="login" class="hide">
   <h1>دخول الكاشير</h1>
-  <input id="em" type="email" placeholder="البريد الإلكتروني" autocomplete="username">
+  <input id="em" type="text" placeholder="اسم المستخدم أو البريد الإلكتروني" autocomplete="username" autocapitalize="none" spellcheck="false">
   <input id="pw" type="password" placeholder="كلمة المرور" autocomplete="current-password">
   <button class="p" id="go">دخول</button>
   <button type="button" id="forgot">نسيت كلمة المرور؟ إرسال رابط استعادة</button>
@@ -134,11 +134,12 @@ document.addEventListener('pointerdown',()=>{
 async function start(){
   try{
     const me=await api('/auth/v1/user');
-    const st=await api('/rest/v1/staff?select=restaurant_id,role,restaurants(name,system_mode)&user_id=eq.'+encodeURIComponent(me.id)+'&role=eq.cashier&limit=1');
+    const st=await api('/rest/v1/staff?select=restaurant_id,branch_id,role,restaurants(name,system_mode)&user_id=eq.'+encodeURIComponent(me.id)+'&role=eq.cashier&limit=1');
     if(!st.length || st[0].role!=='cashier')throw new Error('هذا الحساب غير مخصص لدخول الكاشير');
-    branchList=await api('/rest/v1/branches?select=id,name&restaurant_id=eq.'+st[0].restaurant_id+'&order=created_at.asc');
-    if(!branchList.length)throw new Error('لا يوجد فرع لهذا المطعم');
-    ctx={rid:st[0].restaurant_id,bid:branchList[0].id,mode:st[0].restaurants.system_mode||'online_cashier'};
+    if(!st[0].branch_id)throw new Error('حسابك غير مرتبط بفرع. اطلب من مالك المطعم تعيين فرعك.');
+    branchList=await api('/rest/v1/branches?select=id,name&id=eq.'+st[0].branch_id+'&restaurant_id=eq.'+st[0].restaurant_id+'&limit=1');
+    if(!branchList.length)throw new Error('تعذر العثور على الفرع المخصص لحسابك');
+    ctx={rid:st[0].restaurant_id,bid:st[0].branch_id,mode:st[0].restaurants.system_mode||'online_cashier'};
     $('cashierOnlyCreate').classList.toggle('hide',ctx.mode!=='cashier_only');
     soundEnabled=ctx.mode==='online_cashier'&&localStorage.getItem('pager-cashier-sound:'+ctx.rid)==='1';
     updateSoundControl();
@@ -274,7 +275,27 @@ $('mc').onclick=()=>$('m').classList.add('hide');
 $('out').onclick=out;
 $('go').onclick=async()=>{
   $('err').textContent='';
-  try{await tok('password',{email:$('em').value.trim(),password:$('pw').value});start()}catch(e){$('err').textContent=e.message}
+  const username=$('em').value.trim();
+  const password=$('pw').value;
+  if(!username||!password){$('err').textContent='أدخل اسم المستخدم وكلمة المرور.';return}
+  $('go').disabled=true;
+  try{
+    const response=await fetch(U+'/functions/v1/cashier-auth',{
+      method:'POST',
+      headers:{apikey:K,'Content-Type':'application/json'},
+      body:JSON.stringify({username,password})
+    });
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok||!result.session)throw new Error(result.error||'تعذر تسجيل الدخول.');
+    S={
+      access_token:result.session.access_token,
+      refresh_token:result.session.refresh_token,
+      exp:result.session.expires_at||Math.floor(Date.now()/1000)+(result.session.expires_in||3600)
+    };
+    localStorage.setItem('sess',JSON.stringify(S));
+    await start();
+  }catch(e){$('err').textContent=e.message}
+  finally{$('go').disabled=false}
 };
 $('forgot').onclick=async()=>{
   $('err').textContent='';
