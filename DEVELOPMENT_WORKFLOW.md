@@ -2,7 +2,7 @@
 
 ## One source of truth
 - `main` is the only production source. Do not develop directly on `main`.
-- `release/customer-onboarding-from-main` is the single active work branch for the current onboarding work.
+- `integration/pager-unified-2026-12-16` is the single active work branch for the current onboarding work.
 - Do not create parallel `release`, `staging`, or miscellaneous branches for the same task.
 - The old `release/raneen-production-prep` branch is reference-only. Never merge it wholesale.
 
