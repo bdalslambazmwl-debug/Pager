@@ -333,6 +333,7 @@ let branches = [];
 let editingBranchId = null;
 let recoveryMode = false;
 let branchReportRequestId = 0;
+let salesPeriodRequestId = 0;
 let historyRequestId = 0;
 
 async function loadBranches() {
@@ -783,6 +784,9 @@ function renderSalesReportBranchSelect() {
 }
 
 async function loadSalesPeriodReport() {
+  const restaurantId = selectedRestaurant;
+  const requestId = ++salesPeriodRequestId;
+  if (!restaurantId) return;
   const type = $("salesPeriodType").value;
   const dateValue = $("salesReportDate").value;
   const monthValue = $("salesReportMonth").value;
@@ -830,6 +834,7 @@ async function loadSalesPeriodReport() {
     .in("branch_id", ids)
     .gte("order_day", start)
     .lte("order_day", end);
+  if (requestId !== salesPeriodRequestId || restaurantId !== selectedRestaurant) return;
   if (error) {
     messageBox.textContent = "تعذر تحميل التقرير: " + error.message;
     return;
@@ -1479,6 +1484,7 @@ $("restaurantSelect").addEventListener("change", async () => {
   applyRestaurantManagementMode(currentRestaurant);
   resetItemForm();
   branchReportRequestId++;
+  salesPeriodRequestId++;
   historyRequestId++;
   historyRows = [];
   historyBranchNames = new Map();
