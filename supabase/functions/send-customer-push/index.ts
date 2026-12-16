@@ -152,7 +152,7 @@ Deno.serve(async (req: Request) => {
 
     try {
       const { data: subscriptions, error: subscriptionsError } = await admin
-        .from("push_subscriptions")
+        .from("push_subscription_orders")
         .select("id, endpoint, subscription")
         .eq("order_id", order.id);
 
@@ -203,7 +203,7 @@ Deno.serve(async (req: Request) => {
 
           if (status === 404 || status === 410) {
             await admin
-              .from("push_subscriptions")
+              .from("push_subscription_orders")
               .delete()
               .eq("id", item.id);
           }
