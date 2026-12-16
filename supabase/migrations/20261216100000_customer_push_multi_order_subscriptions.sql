@@ -20,7 +20,7 @@ grant all on table public.push_subscription_orders to service_role;
 -- Preserve legacy subscriptions when the old table exists.
 -- Some Staging databases do not have push_subscriptions; in that case the
 -- mapping table is created empty and new subscriptions can be saved normally.
-do $
+do $$
 begin
   if to_regclass('public.push_subscriptions') is not null then
     if not exists (
@@ -57,4 +57,4 @@ begin
     raise notice 'public.push_subscriptions is absent; created an empty push_subscription_orders table.';
   end if;
 end
-$;
+$$;
