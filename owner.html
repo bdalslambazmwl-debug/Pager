@@ -576,11 +576,6 @@ $("copyCustomerMenuUrl").addEventListener("click", async () => {
   }
 });
 
-$("restaurantSelect").addEventListener("change", () => {
-  const restaurant = restaurants.find(item => item.id === $("restaurantSelect").value);
-  updateCustomerMenuLink(restaurant);
-});
-
 function riyadhDateString() {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Riyadh", year: "numeric", month: "2-digit", day: "2-digit"
@@ -1460,6 +1455,7 @@ $("saveGoogleReviewUrl").addEventListener("click", async () => {
 $("restaurantSelect").addEventListener("change", async () => {
   selectedRestaurant = $("restaurantSelect").value;
   const currentRestaurant = restaurants.find(r => r.id === selectedRestaurant);
+  updateCustomerMenuLink(currentRestaurant);
   $("googleReviewUrl").value = currentRestaurant?.google_review_url || "";
   applyRestaurantManagementMode(currentRestaurant);
   resetItemForm();
