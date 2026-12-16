@@ -85,3 +85,5 @@ jobs:
           path: raneen-staging-readonly-audit.txt
           retention-days: 14
           if-no-files-found: error
+
+# Trigger the read-only Staging preflight when its SQL audit is updated.
