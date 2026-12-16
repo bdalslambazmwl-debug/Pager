@@ -135,8 +135,9 @@ $('cashierSoundToggle').onclick=()=>{
   updateSoundControl();
 };
 document.addEventListener('pointerdown',()=>{
-  if(soundEnabled)enableCashierAudio();
-},{once:true});
+  // Keep listening: the first tap can happen before the saved sound setting loads.
+  if(soundEnabled&&ctx)enableCashierAudio();
+});
 async function start(){
   try{
     const me=await api('/auth/v1/user');
