@@ -93,7 +93,7 @@ function soundKey(){return ctx?'pager-cashier-sound:'+ctx.rid:null}
 function updateSoundControl(){
   const eligible=ctx&&ctx.mode==='online_cashier';
   $('cashierSoundToggle').classList.toggle('hide',!eligible);
-  $('cashierSoundHint').textContent=eligible?(soundEnabled?'صوت تنبيه الطلبات مفعّل — ثلاث رنات عند وصول طلب جديد.':'فعّل الصوت لتسمع ثلاث رنات عند وصول طلب إلكتروني جديد.'):'';
+  $('cashierSoundHint').textContent=eligible?(soundEnabled?'صوت تنبيه الطلبات مفعّل — خمس رنات عند وصول طلب جديد.':'فعّل الصوت لتسمع خمس رنات عند وصول طلب إلكتروني جديد.'):'';
   if(eligible)$('cashierSoundToggle').textContent=soundEnabled?'إيقاف صوت الطلبات':'تفعيل صوت الطلبات';
 }
 function enableCashierAudio(){
@@ -108,8 +108,8 @@ function playOrderAlert(){
   try{
     if(!enableCashierAudio())return;
     const now=cashierAudio.currentTime;
-    for(let i=0;i<3;i++){
-      const start=now+i*0.34;
+    for(let i=0;i<5;i++){
+      const start=now+i*0.28;
       const oscillator=cashierAudio.createOscillator();
       const gain=cashierAudio.createGain();
       oscillator.type='sine';
