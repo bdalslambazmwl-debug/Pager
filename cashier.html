@@ -198,9 +198,11 @@ $('createInvoiceOrder').onclick=async()=>{
     if(!result||!result.token||!result.order_id)throw new Error('لم يصل رمز متابعة الطلب.');
     $('newInvoiceNumber').value='';
     $('createOrderMessage').textContent='تم إنشاء الطلب رقم '+result.number+'.';
+    // The RPC already returns the invoice number and secure tracking token.
+    // Show the QR from that trusted response immediately; do not make QR
+    // availability depend on a follow-up orders-list request succeeding.
+    showQR({invoice_number:result.invoice_number||invoice,token:result.token});
     await load();
-    const created=orders.find(o=>o.id===result.order_id);
-    if(created)showQR(created);
   }catch(e){
     $('createOrderMessage').textContent='تعذر إنشاء الطلب: '+e.message;
   }finally{button.disabled=false}
