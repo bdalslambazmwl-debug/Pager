@@ -3,7 +3,7 @@ name: Raneen Staging Encrypted Backup
 on:
   push:
     branches:
-      - release/customer-onboarding-from-main
+      - integration/pager-unified-2026-12-16
     paths:
       - ".github/workflows/raneen-staging-backup.yml"
       - "supabase/migrations/20261215100000_cashier_assignment_rpc.sql"
@@ -114,79 +114,3 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
-  apply-cashier-assignment-migration:
-    needs: backup
-    if: ${{ github.event_name == 'push' }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout integration branch
-        uses: actions/checkout@v4
-
-      - name: Install PostgreSQL client
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y postgresql-client
-
-      - name: Build and validate Staging database URL
-        env:
-          DB_URL_TEMPLATE: ${{ secrets.RANEEN_STAGING_DATABASE_URL }}
-          DB_PASSWORD: ${{ secrets.RANEEN_STAGING_DATABASE_PASSWORD }}
-        run: |
-          set -euo pipefail
-          test -n "$DB_URL_TEMPLATE" || { echo "Missing RANEEN_STAGING_DATABASE_URL secret."; exit 1; }
-          test -n "$DB_PASSWORD" || { echo "Missing RANEEN_STAGING_DATABASE_PASSWORD secret."; exit 1; }
-          python3 - <<'PY'
-          import os
-          from urllib.parse import quote, urlsplit
-
-          template = os.environ["DB_URL_TEMPLATE"]
-          password = os.environ["DB_PASSWORD"]
-          marker = "[YOUR-PASSWORD]"
-          staging_project_ref = "kzgwggoiymsuyypgpbcf"
-          production_project_ref = "vssbdzwvztgvwlxbsjym"
-
-          if template.count(marker) != 1 or not template.startswith("postgresql://"):
-              raise SystemExit("Database URL must be a PostgreSQL URL template with one [YOUR-PASSWORD] placeholder.")
-
-          parsed = urlsplit(template.replace(marker, "password-placeholder"))
-          endpoint_identity = f"{parsed.hostname or ''} {parsed.username or ''}".lower()
-          if staging_project_ref not in endpoint_identity:
-              raise SystemExit("Migration blocked: database endpoint is not the approved Staging project.")
-          if production_project_ref in template.lower():
-              raise SystemExit("Migration blocked: Production project reference detected.")
-
-          url = template.replace(marker, quote(password, safe=""))
-          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
-              f.write("SUPABASE_DB_URL=" + url + "\n")
-          PY
-
-      - name: Apply reviewed additive Staging migrations after backup succeeds
-        run: |
-          set -euo pipefail
-          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 \
-            -f supabase/migrations/20261215100000_cashier_assignment_rpc.sql
-          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 \
-            -f supabase/migrations/20261215110000_admin_update_restaurant_modes.sql
-          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 \
-            -f supabase/migrations/20261215120000_customer_invoice_qr_status.sql
-
-      - name: Verify cashier, admin mode and customer QR RPCs on Staging
-        run: |
-          set -euo pipefail
-          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -Atc "
-            select
-              (to_regprocedure('public.manage_cashier_assignment_v2(uuid,uuid,uuid,boolean)') is not null)
-              and (to_regprocedure('public.admin_update_restaurant_modes(uuid,text,text)') is not null)
-              and (to_regprocedure('public.customer_invoice_status_by_token(uuid)') is not null)
-              and (to_regprocedure('public.customer_google_review_url_by_token(uuid)') is not null)
-              and exists (
-                select 1 from pg_trigger t
-                join pg_class c on c.oid = t.tgrelid
-                join pg_namespace n on n.oid = c.relnamespace
-                where n.nspname = 'public'
-                  and c.relname = 'cashier_accounts'
-                  and t.tgname = 'pager_cashier_account_limit_before_write'
-                  and not t.tgisinternal
-              );
-          " | grep -qx t
-          echo "Staging migrations verified."
