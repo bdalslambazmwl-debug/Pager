@@ -56,5 +56,5 @@ begin
   else
     raise notice 'public.push_subscriptions is absent; created an empty push_subscription_orders table.';
   end if;
-end
-$$;
+end;
+$;
