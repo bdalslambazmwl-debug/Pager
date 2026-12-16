@@ -66,8 +66,13 @@ jobs:
                 repo: context.repo.repo,
                 run_id: Number(requested)
               });
-              if (run.data.conclusion !== 'success' || run.data.head_branch !== 'integration/pager-unified-2026-12-16') {
-                throw new Error('The selected backup run must be successful and belong to the reviewed integration branch.');
+              if (
+                run.data.conclusion !== 'success' ||
+                run.data.head_branch !== 'integration/pager-unified-2026-12-16' ||
+                run.data.path !== '.github/workflows/raneen-staging-backup.yml' ||
+                run.data.workflow_id !== 451287948
+              ) {
+                throw new Error('The selected run must be a successful execution of the approved Staging backup workflow on the reviewed integration branch.');
               }
               const artifacts = await github.rest.actions.listWorkflowRunArtifacts({
                 owner: context.repo.owner,
