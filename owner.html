@@ -210,7 +210,7 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
   <button id="manageCashiersButton" type="button" class="green">إدارة حسابات الكاشير</button>
 </section>
 
-<h3>إدارة الفروع</h3>
+<h3 id="branchManagementHeading">إدارة الفروع</h3>
 <section class="restaurant" id="branchManagement">
   <form id="branchForm">
     <label for="branchName">اسم الفرع</label>
@@ -221,8 +221,8 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
   <div id="branches" aria-live="polite"></div>
 </section>
 
-<h3>رابط تقييم المطعم على Google</h3>
-<section class="restaurant"><label for="googleReviewUrl">رابط صفحة التقييم الخاصة بمطعمك</label><input id="googleReviewUrl" type="url" inputmode="url" placeholder="https://..."><button id="saveGoogleReviewUrl" type="button" class="green">حفظ رابط التقييم</button></section>
+<h3 id="googleReviewHeading">رابط تقييم المطعم على Google</h3>
+<section class="restaurant" id="googleReviewSection"><label for="googleReviewUrl">رابط صفحة التقييم الخاصة بمطعمك</label><input id="googleReviewUrl" type="url" inputmode="url" placeholder="https://..."><button id="saveGoogleReviewUrl" type="button" class="green">حفظ رابط التقييم</button></section>
 
 <hr>
 
@@ -235,7 +235,7 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 
 <hr>
 
-<h3>إضافة صنف جديد</h3>
+<h3 id="itemFormHeading">إضافة صنف جديد</h3>
 <form id="itemForm">
 <input id="itemName" placeholder="اسم الصنف" required>
 <textarea id="itemDescription" placeholder="وصف الصنف (اختياري)"></textarea>
@@ -323,6 +323,7 @@ let restaurants = [];
 let categories = [];
 let items = [];
 let selectedRestaurant = "";
+let canManageRestaurant = true;
 let editingItemId = null;
 let accountEmail = "";
 let historyRows = [];
@@ -393,8 +394,9 @@ function renderBranches() {
     });
     const actions = document.createElement("div");
     actions.className = "actions";
-    actions.appendChild(edit);
-    card.append(name, actions);
+    if (canManageRestaurant) actions.appendChild(edit);
+    card.appendChild(name);
+    if (canManageRestaurant) card.appendChild(actions);
     container.appendChild(card);
   });
 }
@@ -513,13 +515,24 @@ async function loadDashboard() {
   $("restaurantSelect").value = selectedRestaurant;
   updateCustomerMenuLink(restaurants[0]);
   $("googleReviewUrl").value = restaurants[0].google_review_url || "";
-  const canManageCashiers = restaurants[0].management_mode !== "managed_by_raneen";
-  $("cashierManagementHeading").hidden = !canManageCashiers;
-  $("cashierManagementSection").hidden = !canManageCashiers;
+  applyRestaurantManagementMode(restaurants[0]);
 
   $("description").textContent = "تم تسجيل الدخول بنجاح.";
   await loadBranches();
   await loadMenu();
+}
+
+function applyRestaurantManagementMode(restaurant) {
+  canManageRestaurant = restaurant?.management_mode !== "managed_by_raneen";
+  $("cashierManagementHeading").hidden = !canManageRestaurant;
+  $("cashierManagementSection").hidden = !canManageRestaurant;
+  $("branchForm").hidden = !canManageRestaurant;
+  $("branchManagementHeading").textContent = canManageRestaurant ? "إدارة الفروع" : "فروع المطعم";
+  $("googleReviewHeading").hidden = !canManageRestaurant;
+  $("googleReviewSection").hidden = !canManageRestaurant;
+  $("categoryForm").hidden = !canManageRestaurant;
+  $("itemFormHeading").hidden = !canManageRestaurant;
+  $("itemForm").hidden = !canManageRestaurant;
 }
 
 function updateCustomerMenuLink(restaurant) {
@@ -1015,8 +1028,10 @@ function renderCategories() {
     toggle.textContent = category.is_active ? "إيقاف القسم" : "تفعيل القسم";
     toggle.onclick = () => toggleCategory(category);
 
-    actions.append(edit, toggle);
-    box.appendChild(actions);
+    if (canManageRestaurant) {
+      actions.append(edit, toggle);
+      box.appendChild(actions);
+    }
     container.appendChild(box);
   });
 }
@@ -1114,8 +1129,10 @@ function renderItems() {
     toggle.className = item.is_available ? "red" : "green";
     toggle.onclick = () => toggleItem(item);
 
-    actions.append(edit, toggle);
-    details.appendChild(actions);
+    if (canManageRestaurant) {
+      actions.append(edit, toggle);
+      details.appendChild(actions);
+    }
     box.appendChild(details);
     container.appendChild(box);
   });
@@ -1433,9 +1450,7 @@ $("restaurantSelect").addEventListener("change", async () => {
   selectedRestaurant = $("restaurantSelect").value;
   const currentRestaurant = restaurants.find(r => r.id === selectedRestaurant);
   $("googleReviewUrl").value = currentRestaurant?.google_review_url || "";
-  const canManageCashiers = currentRestaurant?.management_mode !== "managed_by_raneen";
-  $("cashierManagementHeading").hidden = !canManageCashiers;
-  $("cashierManagementSection").hidden = !canManageCashiers;
+  applyRestaurantManagementMode(currentRestaurant);
   resetItemForm();
   historyRows = [];
   historyBranchNames = new Map();
