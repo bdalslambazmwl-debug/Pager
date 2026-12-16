@@ -3,7 +3,7 @@ name: Raneen Staging Read-only Database Audit
 on:
   push:
     branches:
-      - release/customer-onboarding-from-main
+      - integration/pager-unified-2026-12-16
     paths:
       - ".github/workflows/raneen-staging-readonly-audit.yml"
       - "supabase/audits/onboarding_preflight_read_only.sql"
@@ -16,10 +16,10 @@ jobs:
   audit:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout the reviewed integration branch
+      - name: Checkout the integration branch
         uses: actions/checkout@v4
         with:
-          ref: release/customer-onboarding-from-main
+          ref: integration/pager-unified-2026-12-16
 
       - name: Install PostgreSQL client
         run: |
