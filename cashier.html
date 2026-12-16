@@ -66,7 +66,7 @@ header button{width:auto;margin:0;padding:8px 14px}
 <div id="m" class="hide"><div><span id="mLabel">رقم الفاتورة</span><b id="mn"></b><span id="mq"></span><small id="ml"></small><button id="mc" class="p">إغلاق</button></div></div>
 <script>
 const U=CFG.url,K=CFG.key,$=i=>document.getElementById(i);
-let S=JSON.parse(localStorage.getItem('sess')||'null'),ctx=null,tm=null,orders=[],branchList=[],loadSequence=0,seenOrderIds=null,cashierAudio=null,soundEnabled=false;
+let S=JSON.parse(localStorage.getItem('sess')||'null'),ctx=null,tm=null,orders=[],branchList=[],loadSequence=0,seenOrderIds=null,cashierAudio=null,soundEnabled=false,refreshPromise=null;
 const show=v=>{$('login').classList.toggle('hide',v!=='login');$('app').classList.toggle('hide',v!=='app')};
 async function tok(g,d){
   const r=await fetch(U+'/auth/v1/token?grant_type='+g,{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify(d)});
@@ -77,7 +77,13 @@ async function tok(g,d){
 }
 function out(){S=null;localStorage.removeItem('sess');clearInterval(tm);show('login')}
 async function api(p,o={}){
-  if(S.exp-60<Date.now()/1000){try{await tok('refresh_token',{refresh_token:S.refresh_token})}catch(e){out();throw e}}
+  if(S.exp-60<Date.now()/1000){
+    if(!refreshPromise){
+      refreshPromise=tok('refresh_token',{refresh_token:S.refresh_token})
+        .finally(()=>{refreshPromise=null});
+    }
+    try{await refreshPromise}catch(e){out();throw e}
+  }
   const r=await fetch(U+p,{...o,headers:{apikey:K,Authorization:'Bearer '+S.access_token,'Content-Type':'application/json',...(o.headers||{})}});
   if(r.status===401){out();throw new Error('انتهت الجلسة، سجّل الدخول من جديد')}
   if(!r.ok)throw new Error(await r.text());
