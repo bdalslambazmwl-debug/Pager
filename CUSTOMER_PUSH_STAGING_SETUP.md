@@ -14,9 +14,9 @@ Supabase normally provides `SUPABASE_URL` and the service-role credential to Edg
 
 ## Staging deployment
 
-The workflow `.github/workflows/deploy-customer-push-staging.yml` targets only project `kzgwggoiymsuyypgpbcf`. A push deploys only when its commit message explicitly contains `[deploy-staging]`. It requires the GitHub Actions secret `SUPABASE_ACCESS_TOKEN`.
+The workflow `.github/workflows/deploy-customer-push-staging.yml` is manual-only and targets only project `kzgwggoiymsuyypgpbcf`. It requires the exact confirmation phrase `DEPLOY-STAGING` and the GitHub Actions secret `SUPABASE_ACCESS_TOKEN`. A normal push or commit message does not deploy these functions.
 
-Before deploying the functions, review and apply the additive migration `20261216100000_customer_push_multi_order_subscriptions.sql` to the staging database. It creates `push_subscription_orders`, copies existing order subscriptions from `push_subscriptions`, and leaves the old table untouched. Then configure the VAPID secrets and deploy the three functions using that workflow. The customer order page then registers `/sw.js`, requests notification permission, subscribes the browser, and saves the subscription for the order token. When a cashier marks an order ready, the cashier page calls the sender function.
+Before deploying the functions, review and apply the additive migration `20261216100000_customer_push_multi_order_subscriptions.sql` to the staging database. It creates `push_subscription_orders`, copies existing order subscriptions from `push_subscriptions`, and leaves the old table untouched. Then configure the VAPID secrets and explicitly run the manual staging deployment workflow. Do not run it until the migration and secret configuration have been reviewed. The customer order page then registers `/sw.js`, requests notification permission, subscribes the browser, and saves the subscription for the order token. When a cashier marks an order ready, the cashier page calls the sender function.
 
 ## Important limits
 
