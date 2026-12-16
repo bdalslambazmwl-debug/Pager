@@ -55,6 +55,26 @@ with checks as (
     'Cashier reads must be constrained to staff.branch_id'
   union all
   select
+    'managed restaurants block owner branch writes',
+    exists (
+      select 1 from pg_policies
+      where schemaname = 'public' and tablename = 'branches'
+        and policyname = 'branches_owner_manager_insert'
+        and with_check ilike '%management_mode%'
+        and with_check ilike '%self_service%'
+    )
+    and exists (
+      select 1 from pg_policies
+      where schemaname = 'public' and tablename = 'branches'
+        and policyname = 'branches_owner_manager_update'
+        and qual ilike '%management_mode%'
+        and qual ilike '%self_service%'
+        and with_check ilike '%management_mode%'
+        and with_check ilike '%self_service%'
+    ),
+    'Owners and managers must not edit branches when management_mode is managed_by_raneen'
+  union all
+  select
     'branch-scoped branches read policy exists',
     exists (
       select 1 from pg_policies
