@@ -118,14 +118,27 @@ Deno.serve(async (req: Request) => {
         .select("restaurant_id")
         .eq("user_id", existingUser.id)
         .eq("role", "owner")
-        .limit(1);
+        .limit(10);
 
       if (ownerRowsError) {
-        return respond({ error: "Could not verify existing owner account: " + ownerRowsError.message }, 500);
+        console.error("Could not verify existing owner account", ownerRowsError);
+        return respond({ error: "تعذر التحقق من حساب المالك الموجود." }, 500);
       }
-      // Allow the currently authenticated platform administrator to link
-      // their own existing account as an owner for staging/testing.
-      // Other existing accounts must already be restaurant owners.
+
+      // The owner dashboard intentionally supports one restaurant per account.
+      // Never attach an existing owner account to a second restaurant.
+      const linkedToAnotherRestaurant = (ownerRows || []).some(
+        (row) => row.restaurant_id !== restaurantId
+      );
+      if (linkedToAnotherRestaurant) {
+        return respond({
+          error: "هذا الحساب مرتبط بمطعم آخر. استخدم بريدًا مستقلًا لهذا المطعم.",
+          code: "OWNER_ALREADY_LINKED_TO_ANOTHER_RESTAURANT",
+        }, 409);
+      }
+
+      // Only an existing owner of this same restaurant, or the authenticated
+      // platform administrator's own account for staging, may be reused.
       if (
         existingUser.id !== userData.user.id &&
         (!ownerRows || ownerRows.length === 0)
