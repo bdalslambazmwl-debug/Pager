@@ -14,7 +14,7 @@ Supabase normally provides `SUPABASE_URL` and the service-role credential to Edg
 
 ## Staging deployment
 
-The workflow `.github/workflows/deploy-customer-push-staging.yml` is manually gated and targets only project `kzgwggoiymsuyypgpbcf`. It requires the GitHub Actions secret `SUPABASE_ACCESS_TOKEN`.
+The workflow `.github/workflows/deploy-customer-push-staging.yml` targets only project `kzgwggoiymsuyypgpbcf`. A push deploys only when its commit message explicitly contains `[deploy-staging]`; a manual run also requires the confirmation text `DEPLOY-STAGING`. It requires the GitHub Actions secret `SUPABASE_ACCESS_TOKEN`.
 
 After the VAPID secrets are configured, deploy the three functions using that workflow. The customer order page then registers `/sw.js`, requests notification permission, subscribes the browser, and saves the subscription for the order token. When a cashier marks an order ready, the cashier page calls the sender function.
 
