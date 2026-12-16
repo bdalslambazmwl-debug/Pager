@@ -1,7 +1,7 @@
 -- Pager: enforce role- and branch-scoped access for staff-facing tables.
 -- Replaces legacy restaurant-wide permissive policies that allowed cashiers
 -- to read across branches. Order writes remain through validated SECURITY DEFINER RPCs.
--- Apply only after reviewing on staging; this file does not alter production by itself.
+-- Cashier reads require an active cashier_accounts row assigned to the same branch.
 
 begin;
 
@@ -9,6 +9,7 @@ begin;
 drop policy if exists o_all on public.orders;
 drop policy if exists b_all on public.branches;
 drop policy if exists staff_read_order_items on public.order_items;
+drop policy if exists order_items_staff_read on public.order_items;
 
 -- Branch visibility: owners/managers see their restaurant branches;
 -- cashiers see only their assigned branch.
@@ -62,8 +63,8 @@ with check (exists (
     and r.management_mode = 'self_service'
 ));
 
--- Staff order visibility is branch-scoped for cashiers and restaurant-scoped
--- for owners/managers. Inserts/updates continue through trusted RPC functions.
+-- Owners/managers can read restaurant orders. Cashiers can read only orders
+-- in their assigned branch while their matching cashier account is active.
 drop policy if exists orders_staff_read on public.orders;
 create policy orders_staff_read
 on public.orders for select to authenticated
@@ -74,11 +75,22 @@ using (exists (
     and s.restaurant_id = orders.restaurant_id
     and (
       s.role in ('owner', 'manager')
-      or (s.role = 'cashier' and s.branch_id = orders.branch_id)
+      or (
+        s.role = 'cashier'
+        and s.branch_id = orders.branch_id
+        and exists (
+          select 1
+          from public.cashier_accounts ca
+          where ca.user_id = s.user_id
+            and ca.restaurant_id = s.restaurant_id
+            and ca.branch_id = s.branch_id
+            and ca.is_active = true
+        )
+      )
     )
 ));
 
--- Order items inherit the exact visibility of their parent order.
+-- Order items inherit the same active, branch-scoped visibility as their parent order.
 create policy staff_read_order_items
 on public.order_items for select to authenticated
 using (exists (
@@ -90,7 +102,18 @@ using (exists (
   where o.id = order_items.order_id
     and (
       s.role in ('owner', 'manager')
-      or (s.role = 'cashier' and s.branch_id = o.branch_id)
+      or (
+        s.role = 'cashier'
+        and s.branch_id = o.branch_id
+        and exists (
+          select 1
+          from public.cashier_accounts ca
+          where ca.user_id = s.user_id
+            and ca.restaurant_id = s.restaurant_id
+            and ca.branch_id = s.branch_id
+            and ca.is_active = true
+        )
+      )
     )
 ));
 
