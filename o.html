@@ -154,6 +154,7 @@ document.addEventListener('visibilitychange',()=>{
   }
 });
 
+let pollInFlight=false;
 async function poll(){
   if(!t){
     $('n').textContent='—';
@@ -161,6 +162,10 @@ async function poll(){
     $('googleReview').hidden=true;
     return;
   }
+  // Do not allow overlapping requests: a slow older response must not
+  // overwrite a newer order status (for example collected -> ready).
+  if(pollInFlight)return;
+  pollInFlight=true;
   try{
     const r=await fetch(U+'/rest/v1/rpc/customer_invoice_status_by_token',{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify({t})});
     if(!r.ok)throw new Error('HTTP '+r.status);
@@ -171,6 +176,8 @@ async function poll(){
       $('n').textContent='—';
       $('s').textContent='تعذر الاتصال لتحديث حالة الطلب. تحقق من الإنترنت ثم أعد المحاولة.';
     }
+  }finally{
+    pollInFlight=false;
   }
 }
 
