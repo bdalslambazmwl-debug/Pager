@@ -7,6 +7,26 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
+const isAllowedPushEndpoint = (raw: string): boolean => {
+  if (raw.length > 2048) return false;
+  try {
+    const url = new URL(raw);
+    const allowedHosts = new Set([
+      "fcm.googleapis.com",
+      "updates.push.services.mozilla.com",
+      "web.push.apple.com",
+    ]);
+    return url.protocol === "https:" &&
+      !url.username &&
+      !url.password &&
+      (!url.port || url.port === "443") &&
+      !url.hash &&
+      allowedHosts.has(url.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+};
+
 Deno.serve(async (req: Request) => {
   const respond = (body: Record<string, unknown>, status = 200) =>
     new Response(JSON.stringify(body), {
@@ -192,6 +212,20 @@ Deno.serve(async (req: Request) => {
 
       for (const item of subscriptions) {
         try {
+          const storedEndpoint =
+            typeof item.endpoint === "string" ? item.endpoint : "";
+          const subscriptionEndpoint =
+            typeof item.subscription?.endpoint === "string"
+              ? item.subscription.endpoint
+              : "";
+          if (
+            !isAllowedPushEndpoint(storedEndpoint) ||
+            subscriptionEndpoint !== storedEndpoint
+          ) {
+            console.error("Skipped invalid push endpoint for subscription:", item.id);
+            continue;
+          }
+
           await webpush.sendNotification(
             item.subscription,
             message,
