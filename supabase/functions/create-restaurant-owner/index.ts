@@ -113,23 +113,39 @@ Deno.serve(async (req: Request) => {
     }
 
     if (existingUser) {
-      const { data: ownerRows, error: ownerRowsError } = await adminClient
-        .from("staff")
-        .select("restaurant_id")
-        .eq("user_id", existingUser.id)
-        .eq("role", "owner")
-        .limit(10);
+      const [
+        { data: otherOwnerRow, error: otherOwnerError },
+        { data: sameRestaurantOwner, error: sameOwnerError },
+      ] = await Promise.all([
+        adminClient
+          .from("staff")
+          .select("restaurant_id")
+          .eq("user_id", existingUser.id)
+          .eq("role", "owner")
+          .neq("restaurant_id", restaurantId)
+          .limit(1)
+          .maybeSingle(),
+        adminClient
+          .from("staff")
+          .select("restaurant_id")
+          .eq("user_id", existingUser.id)
+          .eq("role", "owner")
+          .eq("restaurant_id", restaurantId)
+          .limit(1)
+          .maybeSingle(),
+      ]);
 
-      if (ownerRowsError) {
-        console.error("Could not verify existing owner account", ownerRowsError);
+      if (otherOwnerError || sameOwnerError) {
+        console.error("Could not verify existing owner account", {
+          otherOwnerError,
+          sameOwnerError,
+        });
         return respond({ error: "تعذر التحقق من حساب المالك الموجود." }, 500);
       }
 
       // The owner dashboard intentionally supports one restaurant per account.
-      // Never attach an existing owner account to a second restaurant.
-      const linkedToAnotherRestaurant = (ownerRows || []).some(
-        (row) => row.restaurant_id !== restaurantId
-      );
+      // Check directly for any owner link to a different restaurant.
+      const linkedToAnotherRestaurant = Boolean(otherOwnerRow);
       if (linkedToAnotherRestaurant) {
         return respond({
           error: "هذا الحساب مرتبط بمطعم آخر. استخدم بريدًا مستقلًا لهذا المطعم.",
@@ -141,7 +157,7 @@ Deno.serve(async (req: Request) => {
       // platform administrator's own account for staging, may be reused.
       if (
         existingUser.id !== userData.user.id &&
-        (!ownerRows || ownerRows.length === 0)
+        !sameRestaurantOwner
       ) {
         return respond({
           error: "هذا البريد مسجل، لكنه ليس حساب مالك مطعم. لم يتم إجراء أي تغيير.",
