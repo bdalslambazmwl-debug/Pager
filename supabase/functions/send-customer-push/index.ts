@@ -23,7 +23,18 @@ Deno.serve(async (req: Request) => {
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const readKey = (raw: string | undefined) => {
+    if (!raw) return "";
+    try {
+      const parsed = JSON.parse(raw);
+      return typeof parsed === "string" ? parsed : parsed.default ?? "";
+    } catch {
+      return raw;
+    }
+  };
+  const serviceKey = readKey(
+    Deno.env.get("SUPABASE_SECRET_KEYS") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")
+  );
   const publicKey = Deno.env.get("VAPID_PUBLIC_KEY");
   const privateKey = Deno.env.get("VAPID_PRIVATE_KEY");
   const subject = Deno.env.get("VAPID_SUBJECT");
@@ -39,8 +50,14 @@ Deno.serve(async (req: Request) => {
     return respond({ error: "Authentication required" }, 401);
   }
 
+  const adminFetch: typeof fetch = (input, init) => {
+    const headers = new Headers(init?.headers);
+    if (serviceKey.startsWith("sb_secret_")) headers.delete("Authorization");
+    return fetch(input, { ...init, headers });
+  };
   const admin = createClient(supabaseUrl, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: adminFetch },
   });
 
   try {
@@ -151,9 +168,18 @@ Deno.serve(async (req: Request) => {
 
       webpush.setVapidDetails(subject, publicKey, privateKey);
 
+      const requestOrigin = req.headers.get("Origin") || "";
+      let customerOrigin = "https://pager-order.vercel.app";
+      try {
+        const parsedOrigin = new URL(requestOrigin);
+        if (
+          parsedOrigin.protocol === "https:" &&
+          (parsedOrigin.hostname === "pager-order.vercel.app" ||
+            parsedOrigin.hostname.endsWith(".vercel.app"))
+        ) customerOrigin = parsedOrigin.origin;
+      } catch (_) {}
       const trackingUrl =
-        "https://pager-order.vercel.app/o.html?t=" +
-        encodeURIComponent(order.token);
+        customerOrigin + "/o.html?t=" + encodeURIComponent(order.token);
 
       const message = JSON.stringify({
         title: "طلبك جاهز من Pager",
