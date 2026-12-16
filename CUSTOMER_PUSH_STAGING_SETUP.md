@@ -9,6 +9,7 @@ Set these in the Supabase staging project's Edge Function Secrets. Never commit 
 - `VAPID_PUBLIC_KEY` — public Web Push application-server key.
 - `VAPID_PRIVATE_KEY` — matching private key; keep confidential.
 - `VAPID_SUBJECT` — a valid contact URI, preferably the service's support mailto address or HTTPS URL.
+- `CUSTOMER_APP_ORIGIN` — the exact HTTPS origin of the customer-facing Pager app for this environment (for example, the staging app origin). Do not include a path, query, or fragment. If omitted, notification links use `https://pager-order.vercel.app`.
 
 Supabase normally provides `SUPABASE_URL` and the service-role credential to Edge Functions. The functions support the current `SUPABASE_SECRET_KEYS` environment as well as the legacy `SUPABASE_SERVICE_ROLE_KEY`.
 
