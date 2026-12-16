@@ -92,7 +92,9 @@ function_inventory as (
       'create_cashier_only_order','create_customer_order','public_menu_by_slug',
       'order_status_by_token','update_cashier_order',
       'customer_invoice_status_by_token','customer_google_review_url_by_token',
-      'owner_update_google_review_url','admin_update_restaurant_modes'
+      'owner_update_google_review_url','admin_update_restaurant_modes',
+      'guard_customer_order_mode','guard_restaurant_platform_modes',
+      'guard_branch_restaurant_ownership','pager_enforce_cashier_account_limit'
     )
 ),
 staff_summary as (
@@ -152,7 +154,26 @@ cashier_account_summary as (
             where b.id = ca.branch_id
               and b.restaurant_id = ca.restaurant_id
           )
-        )
+        ),
+      'accounts_with_staff_branch_mismatch',
+        count(*) filter (
+          where exists (
+            select 1 from public.staff s
+            where s.user_id = ca.user_id
+              and s.restaurant_id = ca.restaurant_id
+              and s.role = 'cashier'
+              and s.branch_id is distinct from ca.branch_id
+          )
+        ),
+      'staff_cashiers_without_matching_account',
+        (select count(*) from public.staff s
+         where s.role = 'cashier'
+           and not exists (
+             select 1 from public.cashier_accounts ca2
+             where ca2.user_id = s.user_id
+               and ca2.restaurant_id = s.restaurant_id
+               and ca2.branch_id is not distinct from s.branch_id
+           ))
     ) as details
   from public.cashier_accounts ca
 ),
