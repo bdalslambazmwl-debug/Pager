@@ -252,6 +252,16 @@ $('list').onclick=async e=>{
   draw();
   try{
     await api('/rest/v1/rpc/update_cashier_order',{method:'POST',body:JSON.stringify({p_order_id:o.id,p_status:nextStatus,p_invoice_number:null})});
+    if(nextStatus==='ready'){
+      try{
+        const pushResponse=await fetch(U+'/functions/v1/send-customer-push',{
+          method:'POST',
+          headers:{apikey:K,Authorization:'Bearer '+S.access_token,'Content-Type':'application/json'},
+          body:JSON.stringify({order_id:o.id})
+        });
+        if(!pushResponse.ok)console.warn('Customer background notification was not sent:',pushResponse.status);
+      }catch(pushError){console.warn('Customer background notification unavailable:',pushError)}
+    }
     await load();
   }catch(e){
     if(nextStatus==='collected'){
