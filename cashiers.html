@@ -30,7 +30,7 @@ button.danger{background:#a9322a}button:disabled{opacity:.5;cursor:not-allowed}
 </head>
 <body>
 <main>
-<header><h1>رنين | إدارة حسابات الكاشير</h1><p>إدارة آمنة لحسابات كل فرع — الحد الأعلى حسابان لكل فرع، ويُحتسب الحساب الموقوف ضمن الحد.</p></header>
+<header><h1>رنين | إدارة حسابات الكاشير</h1><p>إدارة آمنة لحسابات كل فرع — حساب واحد فقط لكل فرع، ويُحتسب الحساب الموقوف ضمن الحد.</p></header>
 <div id="message">جارٍ التحقق من جلسة الدخول...</div>
 <section id="app" hidden>
 <label for="restaurant">المطعم</label><select id="restaurant"></select>
@@ -72,8 +72,8 @@ function fillBranches(){
 }
 function updateCapacity(){
  const branchId=$("branch").value;const count=accounts.filter(a=>a.branch_id===branchId).length;
- $("capacity").textContent="الحسابات المسجلة في هذا الفرع: "+count+" من 2 (بما فيها الحسابات الموقوفة).";
- $("createButton").disabled=!branchId||count>=2;
+ $("capacity").textContent="الحسابات المسجلة في هذا الفرع: "+count+" من 1 (بما فيها الحسابات الموقوفة).";
+ $("createButton").disabled=!branchId||count>=1;
 }
 async function loadAccounts(){
  $("accounts").textContent="جارٍ تحميل الحسابات...";
