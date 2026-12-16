@@ -93,6 +93,20 @@ with checks as (
     'Order item visibility must inherit parent order access'
   union all
   select
+    'cashier-only mode blocks customer online order inserts',
+    exists (
+      select 1
+      from pg_trigger t
+      join pg_class c on c.oid = t.tgrelid
+      join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public'
+        and c.relname = 'orders'
+        and t.tgname = 'orders_guard_customer_order_mode'
+        and not t.tgisinternal
+    ),
+    'Direct calls to customer-order RPCs must not bypass cashier-only mode'
+  union all
+  select
     'platform admin order-items policy exists',
     exists (
       select 1 from pg_policies
