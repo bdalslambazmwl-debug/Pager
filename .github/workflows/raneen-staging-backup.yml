@@ -9,6 +9,13 @@ on:
       - "supabase/migrations/20261215100000_cashier_assignment_rpc.sql"
       - "supabase/migrations/20261215110000_admin_update_restaurant_modes.sql"
       - "supabase/migrations/20261215120000_customer_invoice_qr_status.sql"
+      - "supabase/migrations/20261216120000_legacy_cashier_disable_without_branch.sql"
+      - "supabase/migrations/20261216130000_protect_restaurant_modes.sql"
+      - "supabase/migrations/20261216140000_protect_branch_restaurant_ownership.sql"
+      - "supabase/migrations/20261216150000_enforce_branch_scoped_rls.sql"
+      - "supabase/migrations/20261216160000_enforce_one_cashier_per_branch.sql"
+      - "supabase/migrations/20261216170000_block_online_orders_for_cashier_only.sql"
+      - "supabase/migrations/20261216180000_enforce_two_cashiers_per_branch.sql"
   schedule:
     - cron: "0 2 * * *" # Daily at 05:00 Riyadh time
   workflow_dispatch:
