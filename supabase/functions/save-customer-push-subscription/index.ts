@@ -17,7 +17,18 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return respond({ error: "Method not allowed" }, 405);
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const readKey = (raw: string | undefined) => {
+    if (!raw) return "";
+    try {
+      const parsed = JSON.parse(raw);
+      return typeof parsed === "string" ? parsed : parsed.default ?? "";
+    } catch {
+      return raw;
+    }
+  };
+  const serviceRoleKey = readKey(
+    Deno.env.get("SUPABASE_SECRET_KEYS") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")
+  );
   if (!supabaseUrl || !serviceRoleKey) {
     return respond({ error: "Server configuration is incomplete" }, 500);
   }
@@ -41,8 +52,14 @@ Deno.serve(async (req: Request) => {
       return respond({ error: "Invalid push subscription" }, 400);
     }
 
+    const adminFetch: typeof fetch = (input, init) => {
+      const headers = new Headers(init?.headers);
+      if (serviceRoleKey.startsWith("sb_secret_")) headers.delete("Authorization");
+      return fetch(input, { ...init, headers });
+    };
     const admin = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch: adminFetch },
     });
 
     const { data: order, error: orderError } = await admin
