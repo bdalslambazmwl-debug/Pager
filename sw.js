@@ -13,8 +13,6 @@ self.addEventListener("push", (event) => {
     body: typeof data.body === "string" && data.body
       ? data.body
       : "طلبك جاهز للاستلام.",
-    icon: "/icon-192.png",
-    badge: "/icon-192.png",
     dir: "rtl",
     lang: "ar",
     tag: typeof data.tag === "string" ? data.tag : "pager-order-update",
