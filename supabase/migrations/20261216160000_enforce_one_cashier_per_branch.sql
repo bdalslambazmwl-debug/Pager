@@ -1,8 +1,6 @@
--- Pager: enforce the agreed one-cashier-per-branch rule.
--- Safe for existing data: does not delete or deactivate any cashier account.
--- New assignments or branch changes are blocked when another account already
--- occupies the target branch. Apply only to Staging after the earlier cashier
--- assignment migrations have been reviewed.
+-- Pager: enforce the approved maximum of two cashier accounts per branch.
+-- This migration intentionally matches the two-cashier invariant established
+-- by 20261215100000 and retained by 20261216180000. No rows are changed.
 
 begin;
 
@@ -36,8 +34,8 @@ begin
     and ca.branch_id = new.branch_id
     and (tg_op <> 'UPDATE' or ca.id <> new.id);
 
-  if v_count >= 1 then
-    raise exception 'A branch can have only one cashier account';
+  if v_count >= 2 then
+    raise exception 'A branch can have at most two cashier accounts';
   end if;
 
   return new;
