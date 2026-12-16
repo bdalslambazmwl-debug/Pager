@@ -46,8 +46,8 @@ jobs:
             echo "Blocked: type TEST-RESTORE."
             exit 1
           fi
-          if [[ ! "$BACKUP_RUN_ID" =~ ^[0-9]+$ ]]; then
-            echo "Blocked: backup_run_id must contain digits only."
+          if [ -n "$BACKUP_RUN_ID" ] && [[ ! "$BACKUP_RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "Blocked: backup_run_id must contain digits only when supplied."
             exit 1
           fi
 
@@ -60,7 +60,7 @@ jobs:
           script: |
             const requested = (process.env.REQUESTED_BACKUP_RUN_ID || '').trim();
             if (requested) {
-              if (!/^\\d+$/.test(requested)) throw new Error('backup_run_id must contain digits only.');
+              if (!/^\d+$/.test(requested)) throw new Error('backup_run_id must contain digits only.');
               const run = await github.rest.actions.getWorkflowRun({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
