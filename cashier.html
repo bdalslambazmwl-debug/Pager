@@ -57,6 +57,7 @@ header button{width:auto;margin:0;padding:8px 14px}
     <button id="createInvoiceOrder" type="button">إنشاء الطلب وإظهار QR</button>
     <div id="createOrderMessage" class="invoice-hint"></div>
   </section>
+  <div style="display:flex;gap:8px;align-items:center;margin-top:10px"><button id="cashierSoundToggle" type="button" style="margin:0">تفعيل تنبيه الطلبات الصوتي</button><span id="cashierSoundHint" class="invoice-hint">اضغط لتفعيل الصوت عند وصول طلب إلكتروني جديد</span></div>
   <div id="loadMessage" class="invoice-hint" role="status" aria-live="polite"></div>
   <div id="list"></div>
 </section>
@@ -65,7 +66,38 @@ header button{width:auto;margin:0;padding:8px 14px}
 <script>
 const U=CFG.url,K=CFG.key,$=i=>document.getElementById(i);
 let S=JSON.parse(localStorage.getItem('sess')||'null'),ctx=null,tm=null,orders=[],branchList=[],loadSequence=0,seenOrderIds=null,refreshPromise=null;
+let cashierAudio=null,cashierSoundEnabled=false;
 const show=v=>{$('login').classList.toggle('hide',v!=='login');$('app').classList.toggle('hide',v!=='app')};
+function updateCashierSoundUI(){
+  const b=$('cashierSoundToggle');if(!b)return;
+  b.textContent=cashierSoundEnabled?'إيقاف تنبيه الطلبات الصوتي':'تفعيل تنبيه الطلبات الصوتي';
+  $('cashierSoundHint').textContent=cashierSoundEnabled?'التنبيه الصوتي مفعّل للطلبات الإلكترونية الجديدة':'اضغط لتفعيل الصوت عند وصول طلب إلكتروني جديد';
+}
+async function toggleCashierSound(){
+  try{
+    if(cashierSoundEnabled){cashierSoundEnabled=false;updateCashierSoundUI();return}
+    const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+    if(!AudioContextClass)throw new Error('المتصفح لا يدعم التنبيه الصوتي');
+    if(!cashierAudio)cashierAudio=new AudioContextClass();
+    await cashierAudio.resume();
+    cashierSoundEnabled=true;updateCashierSoundUI();
+  }catch(e){$('cashierSoundHint').textContent='تعذر تفعيل الصوت: '+e.message}
+}
+function playNewElectronicOrderAlert(){
+  if(!cashierSoundEnabled||!cashierAudio||cashierAudio.state!=='running')return;
+  const now=cashierAudio.currentTime;
+  for(let i=0;i<5;i++){
+    const oscillator=cashierAudio.createOscillator();
+    const gain=cashierAudio.createGain();
+    oscillator.type='sine';oscillator.frequency.value=880;
+    gain.gain.setValueAtTime(0.0001,now+i*0.32);
+    gain.gain.exponentialRampToValueAtTime(0.18,now+i*0.32+0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001,now+i*0.32+0.18);
+    oscillator.connect(gain);gain.connect(cashierAudio.destination);
+    oscillator.start(now+i*0.32);oscillator.stop(now+i*0.32+0.2);
+  }
+}
+$('cashierSoundToggle').onclick=toggleCashierSound;
 async function tok(g,d){
   const r=await fetch(U+'/auth/v1/token?grant_type='+g,{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify(d)});
   const j=await r.json();
@@ -103,7 +135,7 @@ async function start(){
     $('branchSelect').innerHTML=branchList.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join('');
     $('branchSelect').value=ctx.bid;
     $('bn').textContent=(branchList.find(x=>x.id===ctx.bid)||branchList[0]).name;
-    show('app');load();clearInterval(tm);tm=setInterval(load,4000);
+    show('app');updateCashierSoundUI();load();clearInterval(tm);tm=setInterval(load,4000);
   }catch(e){$('err').textContent=e.message;show('login')}
 }
 $('branchSelect').onchange=()=>{
@@ -125,6 +157,7 @@ async function load(){
     else{
       const incoming=latest.filter(o=>!seenOrderIds.has(o.id));
       latest.forEach(o=>seenOrderIds.add(o.id));
+      if(ctx.mode==='online_cashier'&&incoming.length)playNewElectronicOrderAlert();
 
     }
     orders=latest;
