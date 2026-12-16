@@ -153,11 +153,25 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    // Keep invitation redirects environment-specific. Production retains its
+    // existing URL unless an explicit Supabase function secret overrides it.
+    const ownerRedirectTo = Deno.env.get("OWNER_INVITE_REDIRECT_URL") ??
+      "https://pager-order.vercel.app/owner.html";
+    let redirectUrl: URL;
+    try {
+      redirectUrl = new URL(ownerRedirectTo);
+    } catch {
+      return respond({ error: "OWNER_INVITE_REDIRECT_URL must be a valid HTTPS URL" }, 500);
+    }
+    if (redirectUrl.protocol !== "https:" || redirectUrl.username || redirectUrl.password) {
+      return respond({ error: "OWNER_INVITE_REDIRECT_URL must be a valid HTTPS URL" }, 500);
+    }
+
     const inviteResult = await adminClient.auth.admin.generateLink({
       type: "invite",
       email,
       options: {
-        redirectTo: "https://pager-order.vercel.app/owner.html",
+        redirectTo: redirectUrl.toString(),
       },
     });
     const invitation = inviteResult.data;
