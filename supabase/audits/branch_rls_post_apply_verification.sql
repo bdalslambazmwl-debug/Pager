@@ -1,0 +1,86 @@
+-- Pager branch-isolation post-apply verification.
+-- READ ONLY: run after the prerequisite cashier-branch migrations and
+-- 20261216150000_enforce_branch_scoped_rls.sql have been applied to STAGING.
+-- Reports metadata only; no customer data, tokens, invoices, or secrets.
+
+with checks as (
+  select
+    'staff.branch_id exists'::text as check_name,
+    exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public'
+        and table_name = 'staff'
+        and column_name = 'branch_id'
+    ) as passed,
+    'Required for cashier-to-branch authorization'::text as note
+  union all
+  select
+    'orders RLS enabled',
+    coalesce((select relrowsecurity from pg_class where oid = to_regclass('public.orders')), false),
+    'Orders must have RLS enabled'
+  union all
+  select
+    'branches RLS enabled',
+    coalesce((select relrowsecurity from pg_class where oid = to_regclass('public.branches')), false),
+    'Branches must have RLS enabled'
+  union all
+  select
+    'order_items RLS enabled',
+    coalesce((select relrowsecurity from pg_class where oid = to_regclass('public.order_items')), false),
+    'Order items must have RLS enabled'
+  union all
+  select
+    'legacy orders policy removed',
+    not exists (
+      select 1 from pg_policies
+      where schemaname = 'public' and tablename = 'orders' and policyname = 'o_all'
+    ),
+    'The restaurant-wide permissive policy must be absent'
+  union all
+  select
+    'legacy branches policy removed',
+    not exists (
+      select 1 from pg_policies
+      where schemaname = 'public' and tablename = 'branches' and policyname = 'b_all'
+    ),
+    'The restaurant-wide permissive policy must be absent'
+  union all
+  select
+    'branch-scoped orders read policy exists',
+    exists (
+      select 1 from pg_policies
+      where schemaname = 'public' and tablename = 'orders'
+        and policyname = 'orders_staff_read' and cmd = 'SELECT'
+    ),
+    'Cashier reads must be constrained to staff.branch_id'
+  union all
+  select
+    'branch-scoped branches read policy exists',
+    exists (
+      select 1 from pg_policies
+      where schemaname = 'public' and tablename = 'branches'
+        and policyname = 'branches_staff_read' and cmd = 'SELECT'
+    ),
+    'Cashiers should see only their assigned branch'
+  union all
+  select
+    'order items parent-order policy exists',
+    exists (
+      select 1 from pg_policies
+      where schemaname = 'public' and tablename = 'order_items'
+        and policyname = 'staff_read_order_items' and cmd = 'SELECT'
+    ),
+    'Order item visibility must inherit parent order access'
+  union all
+  select
+    'platform admin order-items policy exists',
+    exists (
+      select 1 from pg_policies
+      where schemaname = 'public' and tablename = 'order_items'
+        and policyname = 'order_items_platform_admin' and cmd = 'ALL'
+    ),
+    'Platform admin access remains explicit'
+)
+select check_name, passed, note
+from checks
+order by passed asc, check_name;
