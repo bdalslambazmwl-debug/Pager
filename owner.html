@@ -493,7 +493,7 @@ async function loadDashboard() {
 
   const {data, error} = await client
     .from("restaurants")
-    .select("id,name,slug,google_review_url,management_mode")
+    .select("id,name,slug,google_review_url,management_mode,system_mode")
     .in("id", ids);
 
   if (error) {
@@ -536,15 +536,21 @@ function applyRestaurantManagementMode(restaurant) {
 }
 
 function updateCustomerMenuLink(restaurant) {
+  const section = $("customerMenuLinkSection");
   const input = $("customerMenuUrl");
   const openLink = $("openCustomerMenuUrl");
   const copyButton = $("copyCustomerMenuUrl");
-  if (!restaurant || !restaurant.slug) {
+  const hasOnlineMenu = restaurant?.system_mode !== "cashier_only" && Boolean(restaurant?.slug);
+
+  // Cashier-only restaurants do not publish a customer menu link.
+  section.hidden = !hasOnlineMenu;
+  if (!hasOnlineMenu) {
     input.value = "";
     openLink.removeAttribute("href");
     copyButton.disabled = true;
     return;
   }
+
   const url = new URL("./menu.html", window.location.href);
   url.searchParams.set("slug", restaurant.slug);
   input.value = url.toString();
