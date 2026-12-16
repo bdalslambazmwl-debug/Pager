@@ -1,18 +1,22 @@
-name: Deploy Customer Push Functions to Staging
+name: Manually Deploy Customer Push Functions to Staging
 
 on:
-  push:
-    branches:
-      - integration/pager-unified-2026-12-16
+  workflow_dispatch:
+    inputs:
+      confirm_staging:
+        description: "Type DEPLOY-STAGING to deploy customer push functions to Staging only"
+        required: true
+        type: string
+
 jobs:
   deploy:
-    if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[deploy-staging]') }}
+    if: ${{ inputs.confirm_staging == 'DEPLOY-STAGING' }}
     runs-on: ubuntu-latest
     steps:
-      - name: Confirm explicit staging marker
-        run: echo "Explicit staging marker detected."
-      - name: Checkout selected branch
+      - name: Checkout reviewed integration branch
         uses: actions/checkout@v4
+        with:
+          ref: integration/pager-unified-2026-12-16
 
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v1
