@@ -81,7 +81,13 @@ function_inventory as (
     jsonb_build_object(
       'security_definer', p.prosecdef,
       'volatility', p.provolatile,
-      'execute_acl', coalesce(p.proacl::text, 'default')
+      'search_path', p.proconfig,
+      'execute_acl', coalesce(p.proacl::text, 'default'),
+      'definition',
+        case when p.proname = 'create_customer_order'
+          then pg_get_functiondef(p.oid)
+          else null
+        end
     ) as details
   from pg_proc p
   join pg_namespace ns on ns.oid = p.pronamespace
