@@ -56,6 +56,20 @@ jobs:
               env.write("SUPABASE_DB_URL=" + url + "\n")
           PY
 
+      - name: Check required tables before running the audit
+        run: |
+          set -euo pipefail
+          missing="$(psql "$SUPABASE_DB_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT string_agg(required.table_name, ', ' ORDER BY required.table_name) FROM (VALUES ('restaurants'), ('branches'), ('staff'), ('cashier_accounts'), ('orders')) AS required(table_name) WHERE to_regclass('public.' || required.table_name) IS NULL;")"
+          if [ -n "$missing" ]; then
+            echo "::error::Read-only audit not run. Missing required tables: $missing"
+            {
+              echo "## Preflight blocked safely"
+              echo "The audit query was not executed because required tables are missing:"
+              echo "$missing"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
       - name: Run the single read-only onboarding audit
         run: |
           set -euo pipefail
