@@ -156,6 +156,25 @@ cashier_account_summary as (
     ) as details
   from public.cashier_accounts ca
 ),
+orders_branch_integrity as (
+  select
+    'data_preflight'::text as section,
+    'orders_branch_integrity'::text as item,
+    jsonb_build_object(
+      'orders_total', count(*),
+      'orders_without_branch', count(*) filter (where o.branch_id is null),
+      'orders_with_branch_restaurant_mismatch',
+        count(*) filter (
+          where o.branch_id is not null
+            and not exists (
+              select 1 from public.branches b
+              where b.id = o.branch_id
+                and b.restaurant_id = o.restaurant_id
+            )
+        )
+    ) as details
+  from public.orders o
+),
 cashier_branch_capacity as (
   select
     'data_preflight'::text as section,
@@ -191,4 +210,6 @@ union all
 select section, item, details from cashier_account_summary
 union all
 select section, item, details from cashier_branch_capacity
+union all
+select section, item, details from orders_branch_integrity
 order by section, item;
