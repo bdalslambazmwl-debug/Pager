@@ -213,7 +213,7 @@ jobs:
           # Create Supabase platform roles before applying role settings/grants.
           # The role-only dump can ALTER or GRANT these managed roles without creating them.
           psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
-          DO $
+          DO $$
           DECLARE role_name text;
           BEGIN
             FOREACH role_name IN ARRAY ARRAY[
@@ -238,7 +238,7 @@ jobs:
               END IF;
             END LOOP;
           END;
-          $;
+          $$;
           SQL
           # Restore dumped role attributes and grants after required platform roles exist.
           psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f verify/backup/roles.sql
