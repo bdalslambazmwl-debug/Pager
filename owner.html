@@ -334,12 +334,16 @@ let editingBranchId = null;
 let recoveryMode = false;
 
 async function loadBranches() {
+  const restaurantId = selectedRestaurant;
+  if (!restaurantId) return;
   const container = $("branches");
   container.textContent = "جارٍ تحميل الفروع...";
   const {data, error} = await client.from("branches")
     .select("id,restaurant_id,name,created_at")
-    .eq("restaurant_id", selectedRestaurant)
+    .eq("restaurant_id", restaurantId)
     .order("created_at");
+  // Ignore an older response if the user has switched restaurants meanwhile.
+  if (restaurantId !== selectedRestaurant) return;
   if (error) {
     container.textContent = "تعذر تحميل الفروع: " + error.message;
     return;
@@ -966,21 +970,24 @@ async function loadOrderHistory() {
 }
 
 async function loadMenu() {
-  if (!selectedRestaurant) return;
+  const restaurantId = selectedRestaurant;
+  if (!restaurantId) return;
 
   message("جارٍ تحميل القائمة...", true);
 
   const [categoryResult, itemResult] = await Promise.all([
     client.from("menu_categories")
       .select("*")
-      .eq("restaurant_id", selectedRestaurant)
+      .eq("restaurant_id", restaurantId)
       .order("sort_order"),
     client.from("menu_items")
       .select("*")
-      .eq("restaurant_id", selectedRestaurant)
+      .eq("restaurant_id", restaurantId)
       .order("sort_order")
   ]);
 
+  // Ignore an older response if the user has switched restaurants meanwhile.
+  if (restaurantId !== selectedRestaurant) return;
   if (categoryResult.error) {
     message("تعذر تحميل الأقسام: " + categoryResult.error.message);
     return;
