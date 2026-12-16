@@ -226,7 +226,7 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 
 <hr>
 
-<h3>أقسام القائمة</h3>
+<h3 id="menuCategoriesHeading">أقسام القائمة</h3>
 <form id="categoryForm">
 <input id="categoryName" placeholder="اسم القسم الجديد" required>
 <button class="green">إضافة قسم</button>
@@ -250,7 +250,7 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 <button id="cancelEditButton" class="secondary" type="button" hidden>إلغاء التعديل</button>
 </form>
 
-<h3>أصناف القائمة</h3>
+<h3 id="menuItemsHeading">أصناف القائمة</h3>
 <div id="items"></div>
 
 
@@ -524,15 +524,20 @@ async function loadDashboard() {
 
 function applyRestaurantManagementMode(restaurant) {
   canManageRestaurant = restaurant?.management_mode !== "managed_by_raneen";
+  const hasOnlineMenu = restaurant?.system_mode !== "cashier_only";
   $("cashierManagementHeading").hidden = !canManageRestaurant;
   $("cashierManagementSection").hidden = !canManageRestaurant;
   $("branchForm").hidden = !canManageRestaurant;
   $("branchManagementHeading").textContent = canManageRestaurant ? "إدارة الفروع" : "فروع المطعم";
   $("googleReviewHeading").hidden = !canManageRestaurant;
   $("googleReviewSection").hidden = !canManageRestaurant;
-  $("categoryForm").hidden = !canManageRestaurant;
-  $("itemFormHeading").hidden = !canManageRestaurant;
-  $("itemForm").hidden = !canManageRestaurant;
+  $("categoryForm").hidden = !canManageRestaurant || !hasOnlineMenu;
+  $("menuCategoriesHeading").hidden = !hasOnlineMenu;
+  $("categories").hidden = !hasOnlineMenu;
+  $("itemFormHeading").hidden = !canManageRestaurant || !hasOnlineMenu;
+  $("itemForm").hidden = !canManageRestaurant || !hasOnlineMenu;
+  $("menuItemsHeading").hidden = !hasOnlineMenu;
+  $("items").hidden = !hasOnlineMenu;
 }
 
 function updateCustomerMenuLink(restaurant) {
