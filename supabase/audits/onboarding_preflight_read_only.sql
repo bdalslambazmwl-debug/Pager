@@ -103,6 +103,24 @@ function_inventory as (
       'guard_branch_restaurant_ownership','pager_enforce_cashier_account_limit'
     )
 ),
+trigger_inventory as (
+  select
+    'database_triggers'::text as section,
+    n.nspname || '.' || rel.relname || '.' || t.tgname as item,
+    jsonb_build_object(
+      'enabled', t.tgenabled,
+      'definition', pg_get_triggerdef(t.oid, true)
+    ) as details
+  from pg_trigger t
+  join pg_class rel on rel.oid = t.tgrelid
+  join pg_namespace n on n.oid = rel.relnamespace
+  where n.nspname = 'public'
+    and not t.tgisinternal
+    and (
+      (rel.relname = 'cashier_accounts' and t.tgname = 'pager_cashier_account_limit_before_write')
+      or (rel.relname = 'orders' and t.tgname = 'orders_guard_customer_order_mode')
+    )
+),
 staff_summary as (
   select
     'data_preflight'::text as section,
@@ -244,4 +262,6 @@ union all
 select section, item, details from cashier_branch_capacity
 union all
 select section, item, details from orders_branch_integrity
+union all
+select section, item, details from trigger_inventory
 order by section, item;
