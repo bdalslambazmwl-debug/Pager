@@ -125,14 +125,10 @@ Deno.serve(async (req: Request) => {
         hint: restaurantError?.hint ?? null,
         found: Boolean(restaurant),
       });
+      // Keep database diagnostics in server logs only; do not expose
+      // internal database messages or resource-existence details to callers.
       return respond({
-        error: "تعذر التحقق من المطعم.",
-        diagnostic: {
-          restaurant_id_received: restaurantId,
-          database_code: restaurantError?.code ?? null,
-          database_message: restaurantError?.message ?? null,
-          restaurant_found: Boolean(restaurant),
-        },
+        error: "تعذر التحقق من المطعم أو لا تملك صلاحية الوصول إليه.",
       }, 404);
     }
 
