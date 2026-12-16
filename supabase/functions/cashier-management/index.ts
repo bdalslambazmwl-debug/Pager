@@ -183,10 +183,7 @@ Deno.serve(async (req: Request) => {
       if (error) {
         console.error("cashier list failed", error);
         return respond({
-          error: "فشل جلب حسابات الكاشير من قاعدة البيانات.",
-          database_error: error.message,
-          database_code: error.code ?? null,
-          database_hint: error.hint ?? null,
+          error: "تعذر جلب حسابات الكاشير حاليًا.",
         }, 500);
       }
 
@@ -327,52 +324,29 @@ Deno.serve(async (req: Request) => {
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(branchId)) {
         return respond({ error: "اختر فرعًا صحيحًا." }, 400);
       }
-      // تشخيص تعيين الفرع: نبحث بالمعرّف وحده أولاً ثم نقارن المطعم.
-      // هذا يوضح هل وصل معرّف فرع/مطعم مختلف دون تغيير أي بيانات.
+      // Resolve the branch only inside the already-authorized restaurant.
+      // This avoids disclosing whether another restaurant's branch ID exists.
       const { data: branch, error: branchError } = await admin
         .from("branches")
-        .select("id,restaurant_id,name")
+        .select("id")
         .eq("id", branchId)
+        .eq("restaurant_id", restaurantId)
         .maybeSingle();
 
       if (branchError) {
         console.error("set_branch lookup failed", {
-          branch_id: branchId,
           restaurant_id: restaurantId,
           code: branchError.code,
           message: branchError.message,
         });
         return respond({
-          error: "تعذر التحقق من الفرع في قاعدة البيانات.",
-          diagnostic: {
-            branch_id_received: branchId,
-            restaurant_id_received: restaurantId,
-            database_code: branchError.code ?? null,
-            database_message: branchError.message,
-          },
+          error: "تعذر التحقق من الفرع المحدد.",
         }, 500);
       }
 
       if (!branch) {
         return respond({
-          error: "معرّف الفرع المرسل غير موجود في قاعدة البيانات.",
-          diagnostic: {
-            branch_id_received: branchId,
-            restaurant_id_received: restaurantId,
-            branch_found: false,
-          },
-        }, 400);
-      }
-
-      if (branch.restaurant_id !== restaurantId) {
-        return respond({
-          error: "الفرع موجود لكنه مرتبط بمعرّف مطعم مختلف.",
-          diagnostic: {
-            branch_id_received: branchId,
-            restaurant_id_received: restaurantId,
-            branch_restaurant_id: branch.restaurant_id,
-            branch_name: branch.name,
-          },
+          error: "الفرع المحدد غير موجود ضمن هذا المطعم.",
         }, 400);
       }
 
