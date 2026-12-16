@@ -59,12 +59,12 @@ jobs:
       - name: Check required tables before running the audit
         run: |
           set -euo pipefail
-          missing="$(psql "$SUPABASE_DB_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT string_agg(required.table_name, ', ' ORDER BY required.table_name) FROM (VALUES ('restaurants'), ('branches'), ('staff'), ('cashier_accounts'), ('orders')) AS required(table_name) WHERE to_regclass('public.' || required.table_name) IS NULL;")"
+          missing="$(psql "$SUPABASE_DB_URL" -X -A -t -v ON_ERROR_STOP=1 -c "WITH required(table_name, column_name) AS (VALUES ('restaurants', NULL), ('branches', 'id'), ('branches', 'restaurant_id'), ('staff', 'user_id'), ('staff', 'restaurant_id'), ('cashier_accounts', 'id'), ('cashier_accounts', 'user_id'), ('cashier_accounts', 'restaurant_id'), ('cashier_accounts', 'branch_id'), ('cashier_accounts', 'is_active'), ('orders', 'branch_id'), ('orders', 'restaurant_id')) SELECT string_agg(table_name || coalesce('.' || column_name, ''), ', ' ORDER BY table_name, column_name) FROM required WHERE (column_name IS NULL AND to_regclass('public.' || table_name) IS NULL) OR (column_name IS NOT NULL AND NOT EXISTS (SELECT 1 FROM information_schema.columns c WHERE c.table_schema = 'public' AND c.table_name = required.table_name AND c.column_name = required.column_name));")"
           if [ -n "$missing" ]; then
-            echo "::error::Read-only audit not run. Missing required tables: $missing"
+            echo "::error::Read-only audit not run. Missing required tables or columns: $missing"
             {
               echo "## Preflight blocked safely"
-              echo "The audit query was not executed because required tables are missing:"
+              echo "The audit query was not executed because required schema elements are missing:"
               echo "$missing"
             } >> "$GITHUB_STEP_SUMMARY"
             exit 1
