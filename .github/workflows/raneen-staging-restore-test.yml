@@ -144,40 +144,6 @@ jobs:
           echo "Disposable PostgreSQL did not become ready."
           exit 1
 
-      - name: Bootstrap Supabase platform roles in disposable PostgreSQL
-        env:
-          PGPASSWORD: isolated_test_password
-        run: |
-          set -euo pipefail
-          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
-          DO $$
-          DECLARE role_name text;
-          BEGIN
-            FOREACH role_name IN ARRAY ARRAY[
-              'anon',
-              'authenticated',
-              'service_role',
-              'authenticator',
-              'supabase_admin',
-              'supabase_auth_admin',
-              'supabase_storage_admin',
-              'supabase_functions_admin',
-              'supabase_replication_admin',
-              'supabase_realtime_admin',
-              'supabase_read_only_user',
-              'supabase_etl_admin',
-              'dashboard_user',
-              'pgbouncer'
-            ]
-            LOOP
-              IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = role_name) THEN
-                EXECUTE format('CREATE ROLE %I', role_name);
-              END IF;
-            END LOOP;
-          END
-          $$;
-          SQL
-
       - name: Prepare Supabase-managed extensions schema in disposable PostgreSQL
         env:
           PGPASSWORD: isolated_test_password
@@ -244,7 +210,37 @@ jobs:
           PGPASSWORD: isolated_test_password
         run: |
           set -euo pipefail
+          # Restore dumped roles first; then create only platform roles omitted by the dump.
+          # This avoids CREATE ROLE collisions while keeping schema grants resolvable.
           psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f verify/backup/roles.sql
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          DO $
+          DECLARE role_name text;
+          BEGIN
+            FOREACH role_name IN ARRAY ARRAY[
+              'anon',
+              'authenticated',
+              'service_role',
+              'authenticator',
+              'supabase_admin',
+              'supabase_auth_admin',
+              'supabase_storage_admin',
+              'supabase_functions_admin',
+              'supabase_replication_admin',
+              'supabase_realtime_admin',
+              'supabase_read_only_user',
+              'supabase_etl_admin',
+              'dashboard_user',
+              'pgbouncer'
+            ]
+            LOOP
+              IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = role_name) THEN
+                EXECUTE format('CREATE ROLE %I', role_name);
+              END IF;
+            END LOOP;
+          END
+          $;
+          SQL
           psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f verify/backup/schema-test.sql
           # Supabase Auth and Storage are separately managed Supabase services.
           # Their data-only COPY blocks are excluded from this vanilla-Postgres test;
