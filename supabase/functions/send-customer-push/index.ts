@@ -188,15 +188,24 @@ Deno.serve(async (req: Request) => {
 
       webpush.setVapidDetails(subject, publicKey, privateKey);
 
-      const requestOrigin = req.headers.get("Origin") || "";
+      // Use an operator-configured customer app origin, never the caller's Origin
+      // header. This prevents notification clicks from being redirected to an
+      // arbitrary Vercel deployment controlled by another party.
+      const configuredCustomerOrigin =
+        Deno.env.get("CUSTOMER_APP_ORIGIN") || "https://pager-order.vercel.app";
       let customerOrigin = "https://pager-order.vercel.app";
       try {
-        const parsedOrigin = new URL(requestOrigin);
+        const parsedOrigin = new URL(configuredCustomerOrigin);
         if (
           parsedOrigin.protocol === "https:" &&
-          (parsedOrigin.hostname === "pager-order.vercel.app" ||
-            parsedOrigin.hostname.endsWith(".vercel.app"))
-        ) customerOrigin = parsedOrigin.origin;
+          !parsedOrigin.username &&
+          !parsedOrigin.password &&
+          parsedOrigin.pathname === "/" &&
+          !parsedOrigin.search &&
+          !parsedOrigin.hash
+        ) {
+          customerOrigin = parsedOrigin.origin;
+        }
       } catch (_) {}
       const trackingUrl =
         customerOrigin + "/o.html?t=" + encodeURIComponent(order.token);
