@@ -332,6 +332,8 @@ let historyBranchNames = new Map();
 let branches = [];
 let editingBranchId = null;
 let recoveryMode = false;
+let branchReportRequestId = 0;
+let historyRequestId = 0;
 
 async function loadBranches() {
   const restaurantId = selectedRestaurant;
@@ -587,6 +589,9 @@ function riyadhDateString() {
 }
 
 async function loadBranchPerformanceReport() {
+  const restaurantId = selectedRestaurant;
+  const requestId = ++branchReportRequestId;
+  if (!restaurantId) return;
   const start = $("reportStartDate").value;
   const end = $("reportEndDate").value;
   const messageBox = $("branchReportMessage");
@@ -606,8 +611,9 @@ async function loadBranchPerformanceReport() {
   const {data: branchRows, error: branchError} = await client
     .from("branches")
     .select("id,name")
-    .eq("restaurant_id", selectedRestaurant)
+    .eq("restaurant_id", restaurantId)
     .order("created_at");
+  if (requestId !== branchReportRequestId || restaurantId !== selectedRestaurant) return;
   if (branchError) {
     messageBox.textContent = "تعذر تحميل الفروع: " + branchError.message;
     return;
@@ -623,6 +629,7 @@ async function loadBranchPerformanceReport() {
     .in("branch_id", ids)
     .gte("order_day", start)
     .lte("order_day", end);
+  if (requestId !== branchReportRequestId || restaurantId !== selectedRestaurant) return;
   if (error) {
     messageBox.textContent = "تعذر تحميل بيانات التقرير: " + error.message;
     return;
@@ -859,6 +866,9 @@ async function loadSalesPeriodReport() {
 }
 
 async function loadOrderHistory() {
+  const restaurantId = selectedRestaurant;
+  const requestId = ++historyRequestId;
+  if (!restaurantId) return;
   const date = $("historyDate").value;
   const box = $("orderHistory");
   const status = $("historyMessage");
@@ -875,8 +885,9 @@ async function loadOrderHistory() {
   const {data: branches, error: branchError} = await client
     .from("branches")
     .select("id,name")
-    .eq("restaurant_id", selectedRestaurant);
+    .eq("restaurant_id", restaurantId);
 
+  if (requestId !== historyRequestId || restaurantId !== selectedRestaurant) return;
   if (branchError) {
     status.textContent = "تعذر تحميل الفروع: " + branchError.message;
     return;
@@ -904,6 +915,7 @@ async function loadOrderHistory() {
     .eq("order_day", date)
     .order("number", {ascending: false});
 
+  if (requestId !== historyRequestId || restaurantId !== selectedRestaurant) return;
   if (error) {
     status.textContent = "تعذر تحميل سجل الطلبات: " + error.message;
     return;
@@ -1466,6 +1478,8 @@ $("restaurantSelect").addEventListener("change", async () => {
   $("googleReviewUrl").value = currentRestaurant?.google_review_url || "";
   applyRestaurantManagementMode(currentRestaurant);
   resetItemForm();
+  branchReportRequestId++;
+  historyRequestId++;
   historyRows = [];
   historyBranchNames = new Map();
   $("orderHistory").replaceChildren();
