@@ -1,23 +1,17 @@
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "GET, OPTIONS",
-};
-
-const respond = (body: Record<string, unknown>, status = 200) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
-
+// Customer push notifications were retired by product decision.
+// This endpoint intentionally performs no subscription reads or writes and
+// never sends a notification. Deploy this disabled handler to retire any
+// previously deployed implementation.
 Deno.serve((req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  if (req.method !== "GET") return respond({ error: "Method not allowed" }, 405);
-
-  const publicKey = Deno.env.get("VAPID_PUBLIC_KEY") || "";
-  if (!publicKey) {
-    return respond({ error: "Background notifications are not configured yet." }, 503);
-  }
-
-  return respond({ publicKey });
+  const headers = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Content-Type": "application/json",
+  };
+  if (req.method === "OPTIONS") return new Response("ok", { headers });
+  return new Response(
+    JSON.stringify({ error: "Customer notifications are disabled." }),
+    { status: 410, headers },
+  );
 });
