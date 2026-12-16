@@ -4,32 +4,13 @@ on:
   push:
     branches:
       - integration/pager-unified-2026-12-16
-  workflow_dispatch:
-    inputs:
-      confirm_staging:
-        description: "Type DEPLOY-STAGING to deploy customer push functions to staging only"
-        required: true
-        type: string
-
 jobs:
   deploy:
-    if: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, '[deploy-staging]')) || (github.event_name == 'workflow_dispatch' && inputs.confirm_staging == 'DEPLOY-STAGING') }}
+    if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[deploy-staging]') }}
     runs-on: ubuntu-latest
     steps:
-      - name: Validate staging deployment request
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          CONFIRM_STAGING: ${{ inputs.confirm_staging }}
-          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
-        run: |
-          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$CONFIRM_STAGING" != "DEPLOY-STAGING" ]; then
-            echo "Deployment blocked."
-            exit 1
-          fi
-          if [ "$EVENT_NAME" = "push" ] && [[ "$COMMIT_MESSAGE" != *"[deploy-staging]"* ]]; then
-            echo "Deployment blocked."
-            exit 1
-          fi
+      - name: Confirm explicit staging marker
+        run: echo "Explicit staging marker detected."
       - name: Checkout selected branch
         uses: actions/checkout@v4
 
