@@ -177,7 +177,7 @@ jobs:
               EXECUTE 'CREATE PUBLICATION supabase_realtime';
             END IF;
           END;
-          $;
+          $$;
           -- The logical dump contains application foreign keys to Supabase Auth.
           -- Auth itself is a managed service and is not part of this vanilla-Postgres test.
           -- Provide only the minimal referenced identity table in this disposable database.
