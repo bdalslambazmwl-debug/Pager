@@ -33,9 +33,11 @@ on public.branches for insert to authenticated
 with check (exists (
   select 1
   from public.staff s
+  join public.restaurants r on r.id = s.restaurant_id
   where s.user_id = (select auth.uid())
     and s.restaurant_id = branches.restaurant_id
     and s.role in ('owner', 'manager')
+    and r.management_mode = 'self_service'
 ));
 
 drop policy if exists branches_owner_manager_update on public.branches;
@@ -44,16 +46,20 @@ on public.branches for update to authenticated
 using (exists (
   select 1
   from public.staff s
+  join public.restaurants r on r.id = s.restaurant_id
   where s.user_id = (select auth.uid())
     and s.restaurant_id = branches.restaurant_id
     and s.role in ('owner', 'manager')
+    and r.management_mode = 'self_service'
 ))
 with check (exists (
   select 1
   from public.staff s
+  join public.restaurants r on r.id = s.restaurant_id
   where s.user_id = (select auth.uid())
     and s.restaurant_id = branches.restaurant_id
     and s.role in ('owner', 'manager')
+    and r.management_mode = 'self_service'
 ));
 
 -- Staff order visibility is branch-scoped for cashiers and restaurant-scoped
