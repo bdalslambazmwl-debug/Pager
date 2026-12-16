@@ -31,7 +31,8 @@ This branch is based on the currently working `main` branch. It is a preparation
 5. Run the post-migration audit.
 6. Test owner creation/login, cashier creation/login, two branches, cross-branch denial, cross-restaurant denial, both restaurant modes, QR status, review URL, and reports.
 7. Verify Vercel domains and the exact host-to-Supabase routing in `config.js`.
-8. Confirm all relevant GitHub Actions checks pass on the final candidate commit.
+8. Set the Staging GitHub Actions secret `RANEEN_STAGING_OWNER_REDIRECT_URL` to the approved HTTPS Staging owner-page URL before running the owner-invitation deployment workflow; verify that URL is also an allowed Supabase Auth redirect.
+9. Confirm all relevant GitHub Actions checks pass on the final candidate commit.
 
 ## Production gate
 No Production SQL, Edge Function deployment, configuration change, merge, or release is authorized by this checklist. Require a separate explicit approval after all Staging gates pass.
