@@ -181,15 +181,20 @@ cashier_branch_capacity as (
     'cashier_branch_capacity'::text as item,
     jsonb_build_object(
       'assigned_branches_total', count(*),
-      'branches_over_two_cashiers',
-        count(*) filter (where cashier_count > 2),
-      'maximum_cashiers_on_one_branch',
-        coalesce(max(cashier_count), 0)
+      'branches_over_two_cashiers', count(*) filter (where total_count > 2),
+      'maximum_cashiers_on_one_branch', coalesce(max(total_count), 0),
+      'cashier_accounts_in_assigned_branches', coalesce(sum(total_count), 0),
+      'active_accounts_in_assigned_branches', coalesce(sum(active_count), 0),
+      'inactive_accounts_in_assigned_branches', coalesce(sum(inactive_count), 0)
     ) as details
   from (
-    select branch_id, count(*) as cashier_count
+    select
+      branch_id,
+      count(*) as total_count,
+      count(*) filter (where is_active is true) as active_count,
+      count(*) filter (where is_active is false) as inactive_count
     from public.cashier_accounts
-    where is_active = true and branch_id is not null
+    where branch_id is not null
     group by branch_id
   ) branch_counts
 )
