@@ -13,8 +13,10 @@ jobs:
     if: ${{ inputs.confirm_staging == 'DEPLOY-CASHIER-STAGING' }}
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout selected branch
+      - name: Checkout cashier feature branch
         uses: actions/checkout@v4
+        with:
+          ref: cashier-accounts
 
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v1
