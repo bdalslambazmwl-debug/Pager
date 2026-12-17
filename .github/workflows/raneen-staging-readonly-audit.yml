@@ -1,0 +1,89 @@
+name: Raneen Staging Read-only Database Audit
+
+on:
+  push:
+    branches:
+      - integration/pager-unified-2026-12-16
+    paths:
+      - ".github/workflows/raneen-staging-readonly-audit.yml"
+      - "supabase/audits/onboarding_preflight_read_only.sql"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the integration branch
+        uses: actions/checkout@v4
+        with:
+          ref: integration/pager-unified-2026-12-16
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Validate and prepare Staging database URL
+        env:
+          DB_URL_TEMPLATE: ${{ secrets.RANEEN_STAGING_DATABASE_URL }}
+          DB_PASSWORD: ${{ secrets.RANEEN_STAGING_DATABASE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$DB_URL_TEMPLATE" || { echo "Missing RANEEN_STAGING_DATABASE_URL secret."; exit 1; }
+          test -n "$DB_PASSWORD" || { echo "Missing RANEEN_STAGING_DATABASE_PASSWORD secret."; exit 1; }
+          python3 - <<'PY'
+          import os
+          from urllib.parse import quote, urlsplit
+
+          template = os.environ["DB_URL_TEMPLATE"]
+          password = os.environ["DB_PASSWORD"]
+          marker = "[YOUR-PASSWORD]"
+          staging_ref = "kzgwggoiymsuyypgpbcf"
+          production_ref = "vssbdzwvztgvwlxbsjym"
+
+          if not template.startswith("postgresql://") or template.count(marker) != 1:
+              raise SystemExit("Audit blocked: expected a PostgreSQL URL template with one password placeholder.")
+          parsed = urlsplit(template.replace(marker, "password-placeholder"))
+          identity = f"{parsed.hostname or ''} {parsed.username or ''}".lower()
+          if staging_ref not in identity or production_ref in template.lower():
+              raise SystemExit("Audit blocked: database URL is not the approved Staging endpoint.")
+
+          url = template.replace(marker, quote(password, safe=""))
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              env.write("SUPABASE_DB_URL=" + url + "\n")
+          PY
+
+      - name: Check required tables before running the audit
+        run: |
+          set -euo pipefail
+          missing="$(psql "$SUPABASE_DB_URL" -X -A -t -v ON_ERROR_STOP=1 -c "WITH required(table_name, column_name) AS (VALUES ('restaurants', NULL), ('branches', 'id'), ('branches', 'restaurant_id'), ('staff', 'user_id'), ('staff', 'restaurant_id'), ('cashier_accounts', 'id'), ('cashier_accounts', 'user_id'), ('cashier_accounts', 'restaurant_id'), ('cashier_accounts', 'branch_id'), ('cashier_accounts', 'is_active'), ('orders', 'branch_id'), ('orders', 'restaurant_id')) SELECT string_agg(table_name || coalesce('.' || column_name, ''), ', ' ORDER BY table_name, column_name) FROM required WHERE (column_name IS NULL AND to_regclass('public.' || table_name) IS NULL) OR (column_name IS NOT NULL AND NOT EXISTS (SELECT 1 FROM information_schema.columns c WHERE c.table_schema = 'public' AND c.table_name = required.table_name AND c.column_name = required.column_name));")"
+          if [ -n "$missing" ]; then
+            echo "::error::Read-only audit not run. Missing required tables or columns: $missing"
+            {
+              echo "## Preflight blocked safely"
+              echo "The audit query was not executed because required schema elements are missing:"
+              echo "$missing"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+      - name: Run the single read-only onboarding audit
+        run: |
+          set -euo pipefail
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -P pager=off \
+            -f supabase/audits/onboarding_preflight_read_only.sql \
+            | tee raneen-staging-readonly-audit.txt
+          test -s raneen-staging-readonly-audit.txt
+
+      - name: Save the audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: raneen-staging-readonly-audit
+          path: raneen-staging-readonly-audit.txt
+          retention-days: 14
+          if-no-files-found: error
+
+# Trigger the read-only Staging preflight when its SQL audit is updated.

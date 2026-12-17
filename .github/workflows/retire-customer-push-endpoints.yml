@@ -1,0 +1,47 @@
+name: Deploy retired Pager push endpoints
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Environment to disable customer push endpoints in"
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
+      confirmation:
+        description: "Type DISABLE-PUSH-STAGING or DISABLE-PUSH-PRODUCTION exactly"
+        required: true
+        type: string
+
+jobs:
+  disable-staging:
+    if: ${{ inputs.target == 'staging' && inputs.confirmation == 'DISABLE-PUSH-STAGING' && github.ref == 'refs/heads/integration/pager-unified-2026-12-16' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+      - name: Deploy inert endpoints to Staging
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          supabase functions deploy get-customer-push-public-key --project-ref kzgwggoiymsuyypgpbcf
+          supabase functions deploy save-customer-push-subscription --project-ref kzgwggoiymsuyypgpbcf
+          supabase functions deploy send-customer-push --project-ref kzgwggoiymsuyypgpbcf
+
+  disable-production:
+    if: ${{ inputs.target == 'production' && inputs.confirmation == 'DISABLE-PUSH-PRODUCTION' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+      - name: Deploy inert endpoints to Production
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          supabase functions deploy get-customer-push-public-key --project-ref vssbdzwvztgvwlxbsjym
+          supabase functions deploy save-customer-push-subscription --project-ref vssbdzwvztgvwlxbsjym
+          supabase functions deploy send-customer-push --project-ref vssbdzwvztgvwlxbsjym

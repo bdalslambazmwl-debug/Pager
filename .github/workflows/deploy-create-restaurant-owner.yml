@@ -1,25 +1,37 @@
-name: Deploy Create Restaurant Owner Function
+name: Manually Deploy Create Restaurant Owner to Staging
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - feature/restaurant-operating-modes
-    paths:
-      - "supabase/functions/create-restaurant-owner/**"
-      - ".github/workflows/deploy-create-restaurant-owner.yml"
+    inputs:
+      confirm_staging:
+        description: "Type DEPLOY-STAGING to deploy this function to Staging only"
+        required: true
+        type: string
 
 jobs:
   deploy:
+    if: ${{ inputs.confirm_staging == 'DEPLOY-STAGING' }}
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout reviewed integration branch
         uses: actions/checkout@v4
+        with:
+          ref: integration/pager-unified-2026-12-16
 
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v1
 
-      - name: Deploy owner invitation function
-        run: supabase functions deploy create-restaurant-owner --project-ref vssbdzwvztgvwlxbsjym
+      - name: Configure the Staging owner invitation redirect
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          OWNER_INVITE_REDIRECT_URL: ${{ secrets.RANEEN_STAGING_OWNER_REDIRECT_URL }}
+        run: |
+          set -euo pipefail
+          test -n "$OWNER_INVITE_REDIRECT_URL" || { echo "Missing RANEEN_STAGING_OWNER_REDIRECT_URL secret."; exit 1; }
+          python3 -c 'import os; from urllib.parse import urlsplit; u=urlsplit(os.environ["OWNER_INVITE_REDIRECT_URL"]); assert u.scheme == "https" and u.netloc and not u.username and not u.password, "Staging owner redirect must be a valid HTTPS URL."'
+          supabase secrets set "OWNER_INVITE_REDIRECT_URL=$OWNER_INVITE_REDIRECT_URL" --project-ref kzgwggoiymsuyypgpbcf
+
+      - name: Deploy owner invitation function to Staging
+        run: supabase functions deploy create-restaurant-owner --project-ref kzgwggoiymsuyypgpbcf
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}

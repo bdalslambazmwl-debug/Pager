@@ -196,7 +196,21 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 <h3>مطاعمي</h3>
 <select id="restaurantSelect"></select>
 
-<h3>إدارة الفروع</h3>
+<h3>رابط قائمة المطعم</h3>
+<section class="restaurant" id="customerMenuLinkSection">
+  <p>هذا هو الرابط المخصص لمطعمك، ويتضمن المعرّف المختصر (slug) تلقائيًا.</p>
+  <input id="customerMenuUrl" type="url" readonly aria-label="رابط قائمة المطعم">
+  <button id="copyCustomerMenuUrl" type="button" class="green">نسخ رابط المطعم</button>
+  <a id="openCustomerMenuUrl" href="#" target="_blank" rel="noopener">فتح قائمة المطعم</a>
+</section>
+
+<h3 id="cashierManagementHeading">حسابات الكاشير</h3>
+<section class="restaurant" id="cashierManagementSection">
+  <p>إضافة حسابات الكاشير وتحديد الفرع وتغيير كلمة المرور أو إيقاف الحساب. الحد الأعلى حسابان لكل فرع.</p>
+  <button id="manageCashiersButton" type="button" class="green">إدارة حسابات الكاشير</button>
+</section>
+
+<h3 id="branchManagementHeading">إدارة الفروع</h3>
 <section class="restaurant" id="branchManagement">
   <form id="branchForm">
     <label for="branchName">اسم الفرع</label>
@@ -207,12 +221,12 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
   <div id="branches" aria-live="polite"></div>
 </section>
 
-<h3>رابط تقييم المطعم على Google</h3>
-<section class="restaurant"><label for="googleReviewUrl">رابط صفحة التقييم الخاصة بمطعمك</label><input id="googleReviewUrl" type="url" inputmode="url" placeholder="https://..."><button id="saveGoogleReviewUrl" type="button" class="green">حفظ رابط التقييم</button></section>
+<h3 id="googleReviewHeading">رابط تقييم المطعم على Google</h3>
+<section class="restaurant" id="googleReviewSection"><label for="googleReviewUrl">رابط صفحة التقييم الخاصة بمطعمك</label><input id="googleReviewUrl" type="url" inputmode="url" placeholder="https://..."><button id="saveGoogleReviewUrl" type="button" class="green">حفظ رابط التقييم</button></section>
 
 <hr>
 
-<h3>أقسام القائمة</h3>
+<h3 id="menuCategoriesHeading">أقسام القائمة</h3>
 <form id="categoryForm">
 <input id="categoryName" placeholder="اسم القسم الجديد" required>
 <button class="green">إضافة قسم</button>
@@ -221,7 +235,7 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 
 <hr>
 
-<h3>إضافة صنف جديد</h3>
+<h3 id="itemFormHeading">إضافة صنف جديد</h3>
 <form id="itemForm">
 <input id="itemName" placeholder="اسم الصنف" required>
 <textarea id="itemDescription" placeholder="وصف الصنف (اختياري)"></textarea>
@@ -236,7 +250,7 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 <button id="cancelEditButton" class="secondary" type="button" hidden>إلغاء التعديل</button>
 </form>
 
-<h3>أصناف القائمة</h3>
+<h3 id="menuItemsHeading">أصناف القائمة</h3>
 <div id="items"></div>
 
 
@@ -293,14 +307,15 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="./config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 (() => {
 "use strict";
 
-const SUPABASE_URL = "https://vssbdzwvztgvwlxbsjym.supabase.co";
-const SUPABASE_KEY = "sb_publishable_4FxSwFKY44yRKerqxacjpQ_VwoOXLWD";
-const OWNER_REDIRECT = "https://pager-order.vercel.app/owner.html";
+const SUPABASE_URL = window.CFG?.url || "";
+const SUPABASE_KEY = window.CFG?.key || "";
+const OWNER_REDIRECT = window.location.origin + "/owner.html";
 
 const $ = id => document.getElementById(id);
 let client;
@@ -308,6 +323,7 @@ let restaurants = [];
 let categories = [];
 let items = [];
 let selectedRestaurant = "";
+let canManageRestaurant = true;
 let editingItemId = null;
 let accountEmail = "";
 let historyRows = [];
@@ -316,14 +332,21 @@ let historyBranchNames = new Map();
 let branches = [];
 let editingBranchId = null;
 let recoveryMode = false;
+let branchReportRequestId = 0;
+let salesPeriodRequestId = 0;
+let historyRequestId = 0;
 
 async function loadBranches() {
+  const restaurantId = selectedRestaurant;
+  if (!restaurantId) return;
   const container = $("branches");
   container.textContent = "جارٍ تحميل الفروع...";
   const {data, error} = await client.from("branches")
     .select("id,restaurant_id,name,created_at")
-    .eq("restaurant_id", selectedRestaurant)
+    .eq("restaurant_id", restaurantId)
     .order("created_at");
+  // Ignore an older response if the user has switched restaurants meanwhile.
+  if (restaurantId !== selectedRestaurant) return;
   if (error) {
     container.textContent = "تعذر تحميل الفروع: " + error.message;
     return;
@@ -378,8 +401,9 @@ function renderBranches() {
     });
     const actions = document.createElement("div");
     actions.className = "actions";
-    actions.appendChild(edit);
-    card.append(name, actions);
+    if (canManageRestaurant) actions.appendChild(edit);
+    card.appendChild(name);
+    if (canManageRestaurant) card.appendChild(actions);
     container.appendChild(card);
   });
 }
@@ -476,7 +500,7 @@ async function loadDashboard() {
 
   const {data, error} = await client
     .from("restaurants")
-    .select("id,name,slug,google_review_url")
+    .select("id,name,slug,google_review_url,management_mode,system_mode")
     .in("id", ids);
 
   if (error) {
@@ -496,12 +520,68 @@ async function loadDashboard() {
 
   selectedRestaurant = restaurants[0].id;
   $("restaurantSelect").value = selectedRestaurant;
+  updateCustomerMenuLink(restaurants[0]);
   $("googleReviewUrl").value = restaurants[0].google_review_url || "";
+  applyRestaurantManagementMode(restaurants[0]);
 
   $("description").textContent = "تم تسجيل الدخول بنجاح.";
   await loadBranches();
   await loadMenu();
 }
+
+function applyRestaurantManagementMode(restaurant) {
+  canManageRestaurant = restaurant?.management_mode !== "managed_by_raneen";
+  const hasOnlineMenu = restaurant?.system_mode !== "cashier_only";
+  $("cashierManagementHeading").hidden = !canManageRestaurant;
+  $("cashierManagementSection").hidden = !canManageRestaurant;
+  $("branchForm").hidden = !canManageRestaurant;
+  $("branchManagementHeading").textContent = canManageRestaurant ? "إدارة الفروع" : "فروع المطعم";
+  $("googleReviewHeading").hidden = !canManageRestaurant;
+  $("googleReviewSection").hidden = !canManageRestaurant;
+  $("categoryForm").hidden = !canManageRestaurant || !hasOnlineMenu;
+  $("menuCategoriesHeading").hidden = !hasOnlineMenu;
+  $("categories").hidden = !hasOnlineMenu;
+  $("itemFormHeading").hidden = !canManageRestaurant || !hasOnlineMenu;
+  $("itemForm").hidden = !canManageRestaurant || !hasOnlineMenu;
+  $("menuItemsHeading").hidden = !hasOnlineMenu;
+  $("items").hidden = !hasOnlineMenu;
+}
+
+function updateCustomerMenuLink(restaurant) {
+  const section = $("customerMenuLinkSection");
+  const input = $("customerMenuUrl");
+  const openLink = $("openCustomerMenuUrl");
+  const copyButton = $("copyCustomerMenuUrl");
+  const hasOnlineMenu = restaurant?.system_mode !== "cashier_only" && Boolean(restaurant?.slug);
+
+  // Cashier-only restaurants do not publish a customer menu link.
+  section.hidden = !hasOnlineMenu;
+  if (!hasOnlineMenu) {
+    input.value = "";
+    openLink.removeAttribute("href");
+    copyButton.disabled = true;
+    return;
+  }
+
+  const url = new URL("./menu.html", window.location.href);
+  url.searchParams.set("slug", restaurant.slug);
+  input.value = url.toString();
+  openLink.href = url.toString();
+  copyButton.disabled = false;
+}
+
+$("copyCustomerMenuUrl").addEventListener("click", async () => {
+  const url = $("customerMenuUrl").value;
+  if (!url) return;
+  try {
+    await navigator.clipboard.writeText(url);
+    message("تم نسخ رابط المطعم مع slug بنجاح.");
+  } catch (_) {
+    $("customerMenuUrl").focus();
+    $("customerMenuUrl").select();
+    message("حدد الرابط وانسخه يدويًا.");
+  }
+});
 
 function riyadhDateString() {
   return new Intl.DateTimeFormat("en-CA", {
@@ -509,7 +589,24 @@ function riyadhDateString() {
   }).format(new Date());
 }
 
+// Load every matching row in bounded pages; Supabase may cap a single response.
+async function fetchAllRows(buildQuery, pageSize = 500) {
+  const allRows = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const {data, error} = await buildQuery()
+      .range(offset, offset + pageSize - 1);
+    if (error) return {data: null, error};
+    const page = data || [];
+    allRows.push(...page);
+    if (page.length < pageSize) break;
+  }
+  return {data: allRows, error: null};
+}
+
 async function loadBranchPerformanceReport() {
+  const restaurantId = selectedRestaurant;
+  const requestId = ++branchReportRequestId;
+  if (!restaurantId) return;
   const start = $("reportStartDate").value;
   const end = $("reportEndDate").value;
   const messageBox = $("branchReportMessage");
@@ -529,8 +626,9 @@ async function loadBranchPerformanceReport() {
   const {data: branchRows, error: branchError} = await client
     .from("branches")
     .select("id,name")
-    .eq("restaurant_id", selectedRestaurant)
+    .eq("restaurant_id", restaurantId)
     .order("created_at");
+  if (requestId !== branchReportRequestId || restaurantId !== selectedRestaurant) return;
   if (branchError) {
     messageBox.textContent = "تعذر تحميل الفروع: " + branchError.message;
     return;
@@ -540,12 +638,14 @@ async function loadBranchPerformanceReport() {
     return;
   }
   const ids = branchRows.map(branch => branch.id);
-  const {data: orders, error} = await client
+  const {data: orders, error} = await fetchAllRows(() => client
     .from("orders")
-    .select("branch_id,status,total_amount")
+    .select("id,branch_id,status,total_amount")
     .in("branch_id", ids)
     .gte("order_day", start)
-    .lte("order_day", end);
+    .lte("order_day", end)
+    .order("id", {ascending: true}));
+  if (requestId !== branchReportRequestId || restaurantId !== selectedRestaurant) return;
   if (error) {
     messageBox.textContent = "تعذر تحميل بيانات التقرير: " + error.message;
     return;
@@ -699,6 +799,9 @@ function renderSalesReportBranchSelect() {
 }
 
 async function loadSalesPeriodReport() {
+  const restaurantId = selectedRestaurant;
+  const requestId = ++salesPeriodRequestId;
+  if (!restaurantId) return;
   const type = $("salesPeriodType").value;
   const dateValue = $("salesReportDate").value;
   const monthValue = $("salesReportMonth").value;
@@ -740,12 +843,14 @@ async function loadSalesPeriodReport() {
     ? branchRows.filter(branch => branch.id === branchId)
     : branchRows;
   const ids = selectedBranches.map(branch => branch.id);
-  const {data: orders, error} = await client
+  const {data: orders, error} = await fetchAllRows(() => client
     .from("orders")
-    .select("branch_id,order_day,status,total_amount")
+    .select("id,branch_id,order_day,status,total_amount")
     .in("branch_id", ids)
     .gte("order_day", start)
-    .lte("order_day", end);
+    .lte("order_day", end)
+    .order("id", {ascending: true}));
+  if (requestId !== salesPeriodRequestId || restaurantId !== selectedRestaurant) return;
   if (error) {
     messageBox.textContent = "تعذر تحميل التقرير: " + error.message;
     return;
@@ -782,6 +887,9 @@ async function loadSalesPeriodReport() {
 }
 
 async function loadOrderHistory() {
+  const restaurantId = selectedRestaurant;
+  const requestId = ++historyRequestId;
+  if (!restaurantId) return;
   const date = $("historyDate").value;
   const box = $("orderHistory");
   const status = $("historyMessage");
@@ -798,8 +906,9 @@ async function loadOrderHistory() {
   const {data: branches, error: branchError} = await client
     .from("branches")
     .select("id,name")
-    .eq("restaurant_id", selectedRestaurant);
+    .eq("restaurant_id", restaurantId);
 
+  if (requestId !== historyRequestId || restaurantId !== selectedRestaurant) return;
   if (branchError) {
     status.textContent = "تعذر تحميل الفروع: " + branchError.message;
     return;
@@ -820,13 +929,15 @@ async function loadOrderHistory() {
     return;
   }
 
-  const {data: rows, error} = await client
+  const {data: rows, error} = await fetchAllRows(() => client
     .from("orders")
     .select("id,number,invoice_number,status,total_amount,order_day,branch_id,token")
     .in("branch_id", validBranchIds)
     .eq("order_day", date)
-    .order("number", {ascending: false});
+    .order("number", {ascending: false})
+    .order("id", {ascending: true}));
 
+  if (requestId !== historyRequestId || restaurantId !== selectedRestaurant) return;
   if (error) {
     status.textContent = "تعذر تحميل سجل الطلبات: " + error.message;
     return;
@@ -893,21 +1004,24 @@ async function loadOrderHistory() {
 }
 
 async function loadMenu() {
-  if (!selectedRestaurant) return;
+  const restaurantId = selectedRestaurant;
+  if (!restaurantId) return;
 
   message("جارٍ تحميل القائمة...", true);
 
   const [categoryResult, itemResult] = await Promise.all([
     client.from("menu_categories")
       .select("*")
-      .eq("restaurant_id", selectedRestaurant)
+      .eq("restaurant_id", restaurantId)
       .order("sort_order"),
     client.from("menu_items")
       .select("*")
-      .eq("restaurant_id", selectedRestaurant)
+      .eq("restaurant_id", restaurantId)
       .order("sort_order")
   ]);
 
+  // Ignore an older response if the user has switched restaurants meanwhile.
+  if (restaurantId !== selectedRestaurant) return;
   if (categoryResult.error) {
     message("تعذر تحميل الأقسام: " + categoryResult.error.message);
     return;
@@ -961,8 +1075,10 @@ function renderCategories() {
     toggle.textContent = category.is_active ? "إيقاف القسم" : "تفعيل القسم";
     toggle.onclick = () => toggleCategory(category);
 
-    actions.append(edit, toggle);
-    box.appendChild(actions);
+    if (canManageRestaurant) {
+      actions.append(edit, toggle);
+      box.appendChild(actions);
+    }
     container.appendChild(box);
   });
 }
@@ -1060,8 +1176,10 @@ function renderItems() {
     toggle.className = item.is_available ? "red" : "green";
     toggle.onclick = () => toggleItem(item);
 
-    actions.append(edit, toggle);
-    details.appendChild(actions);
+    if (canManageRestaurant) {
+      actions.append(edit, toggle);
+      details.appendChild(actions);
+    }
     box.appendChild(details);
     container.appendChild(box);
   });
@@ -1234,6 +1352,11 @@ async function initialize() {
     return;
   }
 
+  if (!SUPABASE_URL || !SUPABASE_KEY) {
+    $("description").textContent = "تعذر تشغيل الصفحة.";
+    message("إعدادات config.js غير مكتملة لهذا النشر.");
+    return;
+  }
   client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
   client.auth.onAuthStateChange((event, session) => {
@@ -1363,7 +1486,7 @@ $("saveGoogleReviewUrl").addEventListener("click", async () => {
     catch(e) { message("أدخل رابط تقييم Google صحيحًا يبدأ بـ https://"); return; }
   }
   $("saveGoogleReviewUrl").disabled = true;
-  const {error} = await client.rpc("owner_update_google_review_url", { p_restaurant_id: selectedRestaurant, p_url: normalized });
+  const {error} = await client.rpc("owner_update_google_review_url", { p_restaurant_id: selectedRestaurant, p_google_review_url: normalized });
   $("saveGoogleReviewUrl").disabled = false;
   if(error){message("تعذر حفظ رابط التقييم: "+error.message);return;}
   const currentRestaurant=restaurants.find(r=>r.id===selectedRestaurant);
@@ -1373,8 +1496,13 @@ $("saveGoogleReviewUrl").addEventListener("click", async () => {
 $("restaurantSelect").addEventListener("change", async () => {
   selectedRestaurant = $("restaurantSelect").value;
   const currentRestaurant = restaurants.find(r => r.id === selectedRestaurant);
+  updateCustomerMenuLink(currentRestaurant);
   $("googleReviewUrl").value = currentRestaurant?.google_review_url || "";
+  applyRestaurantManagementMode(currentRestaurant);
   resetItemForm();
+  branchReportRequestId++;
+  salesPeriodRequestId++;
+  historyRequestId++;
   historyRows = [];
   historyBranchNames = new Map();
   $("orderHistory").replaceChildren();
@@ -1471,6 +1599,11 @@ $("historySearch").addEventListener("input", () => {
   if (cards.length) $("historyMessage").textContent = query
     ? "نتائج البحث: " + visible + " من " + cards.length
     : "عدد الطلبات: " + cards.length;
+});
+
+$("manageCashiersButton").addEventListener("click", () => {
+  if (!selectedRestaurant) return;
+  location.href = "cashiers.html?restaurant_id=" + encodeURIComponent(selectedRestaurant);
 });
 
 $("logoutButton").addEventListener("click", async () => {

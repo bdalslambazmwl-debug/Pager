@@ -1,0 +1,20 @@
+project_id = "kzgwggoiymsuyypgpbcf"
+
+[functions.create-restaurant-owner]
+verify_jwt = true
+
+[functions.cashier-auth]
+verify_jwt = false
+
+[functions.cashier-management]
+verify_jwt = true
+
+# Retired customer push endpoints: authenticated, inert 410 responses only.
+[functions.get-customer-push-public-key]
+verify_jwt = true
+
+[functions.save-customer-push-subscription]
+verify_jwt = true
+
+[functions.send-customer-push]
+verify_jwt = true
