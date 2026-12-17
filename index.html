@@ -49,7 +49,7 @@ header button{width:auto;margin:0;padding:8px 14px}
 </section>
 <section id="app" class="hide">
   <header><div><strong id="rn"></strong><br><small id="bn"></small></div><button id="out">خروج</button></header>
-  <label for="branchSelect">اختر الفرع</label>
+  <label id="branchSelectLabel" for="branchSelect">اختر الفرع</label>
   <select id="branchSelect" style="font:inherit;border:1px solid var(--line);border-radius:10px;padding:14px;width:100%;margin-top:10px;background:#fff"></select>
   <button id="cashierSoundToggle" type="button" class="hide">تفعيل صوت الطلبات</button>
   <div id="cashierSoundHint" class="invoice-hint"></div>
@@ -150,6 +150,7 @@ async function start(){
     $('branchSelect').value=ctx.bid;
     $('branchSelect').disabled=!!st[0].branch_id;
     $('branchSelect').style.display=st[0].branch_id?'none':'block';
+    $('branchSelectLabel').style.display=st[0].branch_id?'none':'block';
     $('bn').textContent=(branchList.find(x=>x.id===ctx.bid)||branchList[0]).name;
     show('app');load();clearInterval(tm);tm=setInterval(load,4000);
   }catch(e){$('err').textContent=e.message;show('login')}
