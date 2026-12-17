@@ -208,7 +208,7 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 </section>
 
 <h3>رابط تقييم المطعم على Google</h3>
-<section class="restaurant" id="googleReviewManagement"><label for="googleReviewUrl">رابط صفحة التقييم الخاصة بمطعمك</label><input id="googleReviewUrl" type="url" inputmode="url" placeholder="https://..."><button id="saveGoogleReviewUrl" type="button" class="green">حفظ رابط التقييم</button></section>
+<section class="restaurant"><label for="googleReviewUrl">رابط صفحة التقييم الخاصة بمطعمك</label><input id="googleReviewUrl" type="url" inputmode="url" placeholder="https://..."><button id="saveGoogleReviewUrl" type="button" class="green">حفظ رابط التقييم</button></section>
 
 <hr>
 
@@ -443,30 +443,6 @@ function showRecovery() {
   message("تم التحقق من رابط تعيين كلمة المرور.", true);
 }
 
-function applyOwnerManagementMode() {
-  const currentRestaurant = restaurants.find(r => r.id === selectedRestaurant);
-  const ownerCanManage = currentRestaurant?.management_mode === "self_service";
-  const readOnly = !ownerCanManage;
-
-  $("branchForm").hidden = readOnly;
-  $("googleReviewManagement").hidden = readOnly;
-  $("categoryForm").hidden = readOnly;
-  $("itemForm").hidden = readOnly;
-
-  document.querySelectorAll("#branches .actions, #categories .actions, #items .actions")
-    .forEach(actions => { actions.hidden = readOnly; });
-
-  let notice = $("ownerReadOnlyNotice");
-  if (!notice) {
-    notice = document.createElement("p");
-    notice.id = "ownerReadOnlyNotice";
-    notice.className = "restaurant";
-    $("restaurantSelect").insertAdjacentElement("afterend", notice);
-  }
-  notice.hidden = !readOnly;
-  notice.textContent = "هذا الحساب للعرض فقط. إدارة الفروع والقائمة والإعدادات تتم من منصة رنين.";
-}
-
 async function loadDashboard() {
   $("loginForm").hidden = true;
   $("passwordForm").hidden = true;
@@ -500,7 +476,7 @@ async function loadDashboard() {
 
   const {data, error} = await client
     .from("restaurants")
-    .select("id,name,slug,google_review_url,management_mode")
+    .select("id,name,slug,google_review_url")
     .in("id", ids);
 
   if (error) {
@@ -525,7 +501,6 @@ async function loadDashboard() {
   $("description").textContent = "تم تسجيل الدخول بنجاح.";
   await loadBranches();
   await loadMenu();
-  applyOwnerManagementMode();
 }
 
 function riyadhDateString() {
@@ -1410,7 +1385,6 @@ $("restaurantSelect").addEventListener("change", async () => {
   await loadBranches();
   $("historyBranchSelect").value = "";
   await loadMenu();
-  applyOwnerManagementMode();
 });
 
 $("reportStartDate").value = riyadhDateString();
