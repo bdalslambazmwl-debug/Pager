@@ -196,6 +196,20 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 <h3>مطاعمي</h3>
 <select id="restaurantSelect"></select>
 
+<h3>رابط قائمة المطعم</h3>
+<section class="restaurant" id="customerMenuLinkSection">
+  <p>هذا هو الرابط المخصص لمطعمك، ويتضمن المعرّف المختصر (slug) تلقائيًا.</p>
+  <input id="customerMenuUrl" type="url" readonly aria-label="رابط قائمة المطعم">
+  <button id="copyCustomerMenuUrl" type="button" class="green">نسخ رابط المطعم</button>
+  <a id="openCustomerMenuUrl" href="#" target="_blank" rel="noopener">فتح قائمة المطعم</a>
+</section>
+
+<h3 id="cashierManagementHeading">حسابات الكاشير</h3>
+<section class="restaurant" id="cashierManagementSection">
+  <p>إضافة حسابات الكاشير وتحديد الفرع وتغيير كلمة المرور أو إيقاف الحساب. الحد الأعلى حسابان لكل فرع.</p>
+  <button id="manageCashiersButton" type="button" class="green">إدارة حسابات الكاشير</button>
+</section>
+
 <h3>إدارة الفروع</h3>
 <section class="restaurant" id="branchManagement">
   <form id="branchForm">
@@ -293,14 +307,15 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="./config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 (() => {
 "use strict";
 
-const SUPABASE_URL = "https://vssbdzwvztgvwlxbsjym.supabase.co";
-const SUPABASE_KEY = "sb_publishable_4FxSwFKY44yRKerqxacjpQ_VwoOXLWD";
-const OWNER_REDIRECT = "https://pager-order.vercel.app/owner.html";
+const SUPABASE_URL = window.CFG?.url || "";
+const SUPABASE_KEY = window.CFG?.key || "";
+const OWNER_REDIRECT = window.location.origin + "/owner.html";
 
 const $ = id => document.getElementById(id);
 let client;
@@ -476,7 +491,7 @@ async function loadDashboard() {
 
   const {data, error} = await client
     .from("restaurants")
-    .select("id,name,slug,google_review_url")
+    .select("id,name,slug,google_review_url,management_mode")
     .in("id", ids);
 
   if (error) {
@@ -496,12 +511,51 @@ async function loadDashboard() {
 
   selectedRestaurant = restaurants[0].id;
   $("restaurantSelect").value = selectedRestaurant;
+  updateCustomerMenuLink(restaurants[0]);
   $("googleReviewUrl").value = restaurants[0].google_review_url || "";
+  const canManageCashiers = restaurants[0].management_mode !== "managed_by_raneen";
+  $("cashierManagementHeading").hidden = !canManageCashiers;
+  $("cashierManagementSection").hidden = !canManageCashiers;
 
   $("description").textContent = "تم تسجيل الدخول بنجاح.";
   await loadBranches();
   await loadMenu();
 }
+
+function updateCustomerMenuLink(restaurant) {
+  const input = $("customerMenuUrl");
+  const openLink = $("openCustomerMenuUrl");
+  const copyButton = $("copyCustomerMenuUrl");
+  if (!restaurant || !restaurant.slug) {
+    input.value = "";
+    openLink.removeAttribute("href");
+    copyButton.disabled = true;
+    return;
+  }
+  const url = new URL("./menu.html", window.location.href);
+  url.searchParams.set("slug", restaurant.slug);
+  input.value = url.toString();
+  openLink.href = url.toString();
+  copyButton.disabled = false;
+}
+
+$("copyCustomerMenuUrl").addEventListener("click", async () => {
+  const url = $("customerMenuUrl").value;
+  if (!url) return;
+  try {
+    await navigator.clipboard.writeText(url);
+    message("تم نسخ رابط المطعم مع slug بنجاح.");
+  } catch (_) {
+    $("customerMenuUrl").focus();
+    $("customerMenuUrl").select();
+    message("حدد الرابط وانسخه يدويًا.");
+  }
+});
+
+$("restaurantSelect").addEventListener("change", () => {
+  const restaurant = restaurants.find(item => item.id === $("restaurantSelect").value);
+  updateCustomerMenuLink(restaurant);
+});
 
 function riyadhDateString() {
   return new Intl.DateTimeFormat("en-CA", {
@@ -1234,6 +1288,11 @@ async function initialize() {
     return;
   }
 
+  if (!SUPABASE_URL || !SUPABASE_KEY) {
+    $("description").textContent = "تعذر تشغيل الصفحة.";
+    message("إعدادات config.js غير مكتملة لهذا النشر.");
+    return;
+  }
   client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
   client.auth.onAuthStateChange((event, session) => {
@@ -1363,7 +1422,7 @@ $("saveGoogleReviewUrl").addEventListener("click", async () => {
     catch(e) { message("أدخل رابط تقييم Google صحيحًا يبدأ بـ https://"); return; }
   }
   $("saveGoogleReviewUrl").disabled = true;
-  const {error} = await client.rpc("owner_update_google_review_url", { p_restaurant_id: selectedRestaurant, p_url: normalized });
+  const {error} = await client.rpc("owner_update_google_review_url", { p_restaurant_id: selectedRestaurant, p_google_review_url: normalized });
   $("saveGoogleReviewUrl").disabled = false;
   if(error){message("تعذر حفظ رابط التقييم: "+error.message);return;}
   const currentRestaurant=restaurants.find(r=>r.id===selectedRestaurant);
@@ -1374,6 +1433,9 @@ $("restaurantSelect").addEventListener("change", async () => {
   selectedRestaurant = $("restaurantSelect").value;
   const currentRestaurant = restaurants.find(r => r.id === selectedRestaurant);
   $("googleReviewUrl").value = currentRestaurant?.google_review_url || "";
+  const canManageCashiers = currentRestaurant?.management_mode !== "managed_by_raneen";
+  $("cashierManagementHeading").hidden = !canManageCashiers;
+  $("cashierManagementSection").hidden = !canManageCashiers;
   resetItemForm();
   historyRows = [];
   historyBranchNames = new Map();
@@ -1471,6 +1533,11 @@ $("historySearch").addEventListener("input", () => {
   if (cards.length) $("historyMessage").textContent = query
     ? "نتائج البحث: " + visible + " من " + cards.length
     : "عدد الطلبات: " + cards.length;
+});
+
+$("manageCashiersButton").addEventListener("click", () => {
+  if (!selectedRestaurant) return;
+  location.href = "cashiers.html?restaurant_id=" + encodeURIComponent(selectedRestaurant);
 });
 
 $("logoutButton").addEventListener("click", async () => {
