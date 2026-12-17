@@ -84,7 +84,7 @@ function_inventory as (
       'search_path', p.proconfig,
       'execute_acl', coalesce(p.proacl::text, 'default'),
       'definition',
-        case when p.proname = 'create_customer_order'
+        case when p.proname in ('create_customer_order', 'enforce_cashier_account_limit')
           then pg_get_functiondef(p.oid)
           else null
         end
@@ -100,7 +100,8 @@ function_inventory as (
       'customer_invoice_status_by_token','customer_google_review_url_by_token',
       'owner_update_google_review_url','admin_update_restaurant_modes',
       'guard_customer_order_mode','guard_restaurant_platform_modes',
-      'guard_branch_restaurant_ownership','pager_enforce_cashier_account_limit'
+      'guard_branch_restaurant_ownership','pager_enforce_cashier_account_limit',
+      'enforce_cashier_account_limit'
     )
 ),
 trigger_inventory as (
@@ -117,7 +118,10 @@ trigger_inventory as (
   where n.nspname = 'public'
     and not t.tgisinternal
     and (
-      (rel.relname = 'cashier_accounts' and t.tgname = 'pager_cashier_account_limit_before_write')
+      (rel.relname = 'cashier_accounts' and t.tgname in (
+        'pager_cashier_account_limit_before_write',
+        'cashier_accounts_limit_before_write'
+      ))
       or (rel.relname = 'orders' and t.tgname = 'orders_guard_customer_order_mode')
     )
 ),
