@@ -107,6 +107,28 @@ with checks as (
     'Direct calls to customer-order RPCs must not bypass cashier-only mode'
   union all
   select
+    'cashier_accounts branch FK prevents delete with assigned cashiers',
+    exists (
+      select 1 from pg_constraint
+      where conrelid = 'public.cashier_accounts'::regclass
+        and conname = 'cashier_accounts_branch_restaurant_fkey'
+        and contype = 'f'
+        and confdeltype = 'r'
+    ),
+    'Branch deletion must be restricted while cashier accounts remain assigned'
+  union all
+  select
+    'staff branch FK prevents delete with assigned staff',
+    exists (
+      select 1 from pg_constraint
+      where conrelid = 'public.staff'::regclass
+        and conname = 'staff_branch_restaurant_fkey'
+        and contype = 'f'
+        and confdeltype = 'r'
+    ),
+    'Branch deletion must be restricted while staff remain assigned'
+  union all
+  select
     'platform admin order-items policy exists',
     exists (
       select 1 from pg_policies
