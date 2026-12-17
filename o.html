@@ -75,18 +75,22 @@ $('snd').onclick=async()=>{
   }catch(e){$('snd').textContent='اضغط مرة أخرى لتفعيل الصوت';}
 };
 $('googleReview').onclick=()=>{if(reviewUrl)window.open(reviewUrl,'_blank','noopener,noreferrer')};
+let reviewLookupInFlight=false,reviewLookupDone=false;
 async function loadGoogleReviewUrl(){
-  if(!t)return;
+  if(!t||last!=='collected'||reviewLookupInFlight||reviewLookupDone)return;
+  reviewLookupInFlight=true;
   try{
     const response=await fetch(U+'/rest/v1/rpc/customer_google_review_url_by_token',{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify({t})});
-    if(!response.ok)return;
+    if(!response.ok)throw new Error('Review URL lookup failed');
     const value=await response.json();
     if(typeof value==='string'&&value){
       const parsed=new URL(value);
       if(parsed.protocol==='https:')reviewUrl=parsed.href;
     }
+    reviewLookupDone=true;
     $('googleReview').hidden=!(reviewUrl&&last==='collected');
   }catch(e){reviewUrl=null;$('googleReview').hidden=true}
+  finally{reviewLookupInFlight=false}
 }
 function render(o){
   if(!o){document.body.className='gone';$('n').textContent='-';$('s').textContent='لم نجد هذا الطلب. تأكد من الرمز.';$('googleReview').hidden=true;return}
@@ -95,6 +99,7 @@ function render(o){
   const m={preparing:'جاري تحضير طلبك',ready:'طلبك جاهز، تفضّل بالاستلام',collected:'تم استلام الطلب، شكراً لك',cancelled:'تم إلغاء الطلب'};
   $('s').textContent=m[o.status]||'';
   $('googleReview').hidden=!(o.status==='collected'&&reviewUrl);
+  if(o.status==='collected'&&!reviewLookupDone)loadGoogleReviewUrl();
   if(o.status!=='ready'&&last==='ready'){stopAlert();alertStopped=false;localStorage.removeItem('pager-customer-alert-stopped:'+t);}
   last=o.status;
   if(o.status==='ready'){
@@ -137,7 +142,7 @@ async function poll(){
   }
 }
 
-if(t){loadGoogleReviewUrl();poll();setInterval(poll,3000);}
+if(t){poll();setInterval(poll,3000);}
 else poll();
 </script>
 </body>
