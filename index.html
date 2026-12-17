@@ -41,7 +41,7 @@ header button{width:auto;margin:0;padding:8px 14px}
 <main>
 <section id="login" class="hide">
   <h1>دخول الكاشير</h1>
-  <input id="em" type="email" placeholder="البريد الإلكتروني" autocomplete="username">
+  <input id="em" type="text" placeholder="اسم المستخدم" autocomplete="username">
   <input id="pw" type="password" placeholder="كلمة المرور" autocomplete="current-password">
   <button class="p" id="go">دخول</button>
   <button type="button" id="forgot">نسيت كلمة المرور؟ إرسال رابط استعادة</button>
@@ -134,10 +134,11 @@ document.addEventListener('pointerdown',()=>{
 async function start(){
   try{
     const me=await api('/auth/v1/user');
-    const st=await api('/rest/v1/staff?select=restaurant_id,role,restaurants(name,system_mode)&user_id=eq.'+encodeURIComponent(me.id)+'&role=eq.cashier&limit=1');
+    const st=await api('/rest/v1/staff?select=restaurant_id,branch_id,username,role,restaurants(name,system_mode)&user_id=eq.'+encodeURIComponent(me.id)+'&role=eq.cashier&limit=1');
     if(!st.length || st[0].role!=='cashier')throw new Error('هذا الحساب غير مخصص لدخول الكاشير');
     branchList=await api('/rest/v1/branches?select=id,name&restaurant_id=eq.'+st[0].restaurant_id+'&order=created_at.asc');
-    if(!branchList.length)throw new Error('لا يوجد فرع لهذا المطعم');
+    if(st[0].branch_id)branchList=branchList.filter(x=>x.id===st[0].branch_id);
+    if(!branchList.length)throw new Error('لا يوجد فرع مرتبط بحساب الكاشير');
     ctx={rid:st[0].restaurant_id,bid:branchList[0].id,mode:st[0].restaurants.system_mode||'online_cashier'};
     $('cashierOnlyCreate').classList.toggle('hide',ctx.mode!=='cashier_only');
     soundEnabled=ctx.mode==='online_cashier'&&localStorage.getItem('pager-cashier-sound:'+ctx.rid)==='1';
@@ -147,6 +148,8 @@ async function start(){
     $('rn').textContent=st[0].restaurants.name;
     $('branchSelect').innerHTML=branchList.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join('');
     $('branchSelect').value=ctx.bid;
+    $('branchSelect').disabled=!!st[0].branch_id;
+    $('branchSelect').style.display=st[0].branch_id?'none':'block';
     $('bn').textContent=(branchList.find(x=>x.id===ctx.bid)||branchList[0]).name;
     show('app');load();clearInterval(tm);tm=setInterval(load,4000);
   }catch(e){$('err').textContent=e.message;show('login')}
@@ -274,7 +277,9 @@ $('mc').onclick=()=>$('m').classList.add('hide');
 $('out').onclick=out;
 $('go').onclick=async()=>{
   $('err').textContent='';
-  try{await tok('password',{email:$('em').value.trim(),password:$('pw').value});start()}catch(e){$('err').textContent=e.message}
+  const loginName=$('em').value.trim();
+  const loginEmail=loginName.includes('@')?loginName:loginName.toLowerCase()+'@cashier.raneen.invalid';
+  try{await tok('password',{email:loginEmail,password:$('pw').value});start()}catch(e){$('err').textContent=e.message}
 };
 $('forgot').onclick=async()=>{
   $('err').textContent='';
