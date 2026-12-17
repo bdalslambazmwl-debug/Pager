@@ -219,7 +219,7 @@
     showMessage("جاري تحميل البيانات...");
 
     const [r, b, s, p] = await Promise.all([
-      client.from("restaurants").select("id,name,slug,system_mode,management_mode,created_at").order("created_at", {ascending:false}),
+      client.from("restaurants").select("id,name,slug,system_mode,created_at").order("created_at", {ascending:false}),
       client.from("branches").select("id,restaurant_id,name"),
       client.from("subscriptions").select("id,restaurant_id,branch_id,plan_name,amount,status,starts_at,ends_at,created_at").order("created_at", {ascending:false}),
       client.from("subscription_payments").select("id,restaurant_id,subscription_id,amount,payment_date,payment_method,reference_number,notes,status,created_at").order("payment_date", {ascending:false})
@@ -395,28 +395,6 @@
         (item.system_mode === "cashier_only" ? "كاشير فقط" : "طلبات إلكترونية + كاشير");
       div.appendChild(modeLine);
 
-      const managementLabel = document.createElement("div");
-      managementLabel.className = "help";
-      managementLabel.style.marginTop = "12px";
-      managementLabel.textContent = "صلاحيات مالك المطعم: " +
-        (item.management_mode === "self_service" ? "المالك يدير المطعم" : "إدارة المنصة فقط");
-      div.appendChild(managementLabel);
-
-      const managementSelect = document.createElement("select");
-      managementSelect.dataset.managementFor = item.id;
-      managementSelect.innerHTML =
-        '<option value="managed_by_raneen">إدارة المنصة فقط — المالك مشاهدة وتقارير</option>' +
-        '<option value="self_service">المالك يدير المطعم</option>';
-      managementSelect.value = item.management_mode === "self_service" ? "self_service" : "managed_by_raneen";
-      div.appendChild(managementSelect);
-
-      const saveManagement = document.createElement("button");
-      saveManagement.type = "button";
-      saveManagement.className = "secondary";
-      saveManagement.dataset.saveManagement = item.id;
-      saveManagement.textContent = "حفظ صلاحيات المالك";
-      div.appendChild(saveManagement);
-
       const modeSelect = document.createElement("select");
       modeSelect.dataset.modeFor = item.id;
       modeSelect.innerHTML =
@@ -479,7 +457,7 @@
     }
 
     const system_mode = $("restaurantMode").value || "online_cashier";
-    const { error } = await client.from("restaurants").insert({name, slug, system_mode, management_mode: "managed_by_raneen"});
+    const { error } = await client.from("restaurants").insert({name, slug, system_mode});
     if (error) return showMessage(error.message, true);
 
     $("restaurantName").value = "";
@@ -488,22 +466,6 @@
   };
 
   $("restaurantsList").onclick = async event => {
-    const managementButton = event.target.closest("[data-save-management]");
-    if (managementButton) {
-      const restaurantId = managementButton.dataset.saveManagement;
-      const managementSelect = $("restaurantsList").querySelector('[data-management-for="' + restaurantId + '"]');
-      if (!managementSelect) return;
-      managementButton.disabled = true;
-      const { error } = await client.from("restaurants")
-        .update({management_mode: managementSelect.value})
-        .eq("id", restaurantId);
-      managementButton.disabled = false;
-      if (error) return showMessage("تعذر حفظ صلاحيات المالك: " + error.message, true);
-      showMessage("تم تحديث صلاحيات مالك المطعم.");
-      await loadData();
-      return;
-    }
-
     const button = event.target.closest("[data-save-mode]");
     if (!button) return;
     const restaurantId = button.dataset.saveMode;
