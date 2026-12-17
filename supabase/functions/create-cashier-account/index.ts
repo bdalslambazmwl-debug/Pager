@@ -64,7 +64,27 @@ Deno.serve(async (req: Request) => {
       .eq("id", branchId)
       .eq("restaurant_id", restaurantId)
       .maybeSingle();
-    if (branchError || !branch) return json({ error: "الفرع لا يتبع المطعم المحدد." }, 400);
+    if (branchError || !branch) {
+      console.error("Cashier branch lookup failed", {
+        project_host: new URL(supabaseUrl).host,
+        restaurant_id: restaurantId,
+        branch_id: branchId,
+        error: branchError?.message || null,
+        code: branchError?.code || null,
+        details: branchError?.details || null,
+        hint: branchError?.hint || null,
+      });
+      return json({
+        error: "تعذر التحقق من الفرع.",
+        diagnostic: {
+          project_host: new URL(supabaseUrl).host,
+          restaurant_id: restaurantId,
+          branch_id: branchId,
+          database_error: branchError?.message || null,
+          database_code: branchError?.code || null,
+        },
+      }, 400);
+    }
 
     const email = `${username}@cashier.raneen.invalid`;
     const { data: created, error: createError } = await admin.auth.admin.createUser({
