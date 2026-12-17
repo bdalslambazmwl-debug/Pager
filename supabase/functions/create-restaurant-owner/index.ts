@@ -143,8 +143,6 @@ Deno.serve(async (req: Request) => {
         return respond({ error: "تعذر التحقق من حساب المالك الموجود." }, 500);
       }
 
-      // The owner dashboard intentionally supports one restaurant per account.
-      // Check directly for any owner link to a different restaurant.
       const linkedToAnotherRestaurant = Boolean(otherOwnerRow);
       if (linkedToAnotherRestaurant) {
         return respond({
@@ -153,8 +151,6 @@ Deno.serve(async (req: Request) => {
         }, 409);
       }
 
-      // Only an existing owner of this same restaurant, or the authenticated
-      // platform administrator's own account for staging, may be reused.
       if (
         existingUser.id !== userData.user.id &&
         !sameRestaurantOwner
@@ -182,10 +178,10 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    // Keep invitation redirects environment-specific. Production retains its
-    // existing URL unless an explicit Supabase function secret overrides it.
+    // Match the Production hostname selected by config.js. Staging deployments
+    // override this with OWNER_INVITE_REDIRECT_URL through the guarded workflow.
     const ownerRedirectTo = Deno.env.get("OWNER_INVITE_REDIRECT_URL") ??
-      "https://pager-order.vercel.app/owner.html";
+      "https://restaurant-order-pager.vercel.app/owner.html";
     let redirectUrl: URL;
     try {
       redirectUrl = new URL(ownerRedirectTo);
