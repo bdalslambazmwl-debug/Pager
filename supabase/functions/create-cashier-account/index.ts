@@ -34,15 +34,17 @@ Deno.serve(async (req: Request) => {
     const { data: userData, error: userError } = await callerClient.auth.getUser();
     if (userError || !userData.user) return json({ error: "جلسة الدخول غير صالحة." }, 401);
 
+    // Use the same authorization RPC as admin.html so the dashboard and
+    // Edge Function cannot disagree about who is a platform administrator.
+    const { data: isPlatformAdmin, error: permissionError } =
+      await callerClient.rpc("is_platform_admin");
+    if (permissionError || isPlatformAdmin !== true) {
+      return json({ error: "هذه العملية متاحة لمدير المنصة فقط." }, 403);
+    }
+
     const admin = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const { data: adminRow, error: adminError } = await admin
-      .from("platform_admins")
-      .select("user_id")
-      .eq("user_id", userData.user.id)
-      .maybeSingle();
-    if (adminError || !adminRow) return json({ error: "هذه العملية متاحة لمدير المنصة فقط." }, 403);
 
     const body = await req.json();
     const restaurantId = String(body.restaurant_id || "");
