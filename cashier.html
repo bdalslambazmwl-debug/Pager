@@ -57,7 +57,7 @@ header button{width:auto;margin:0;padding:8px 14px}
     <button id="createInvoiceOrder" type="button">إنشاء الطلب وإظهار QR</button>
     <div id="createOrderMessage" class="invoice-hint"></div>
   </section>
-  <div style="display:flex;gap:8px;align-items:center;margin-top:10px"><button id="cashierSoundToggle" type="button" style="margin:0">تفعيل تنبيه الطلبات الصوتي</button><span id="cashierSoundHint" class="invoice-hint">اضغط لتفعيل الصوت عند وصول طلب إلكتروني جديد</span></div>
+  <div id="cashierSoundControl" style="display:flex;gap:8px;align-items:center;margin-top:10px"><button id="cashierSoundToggle" type="button" style="margin:0">تفعيل تنبيه الطلبات الصوتي</button><span id="cashierSoundHint" class="invoice-hint">اضغط لتفعيل الصوت عند وصول طلب إلكتروني جديد</span></div>
   <div id="loadMessage" class="invoice-hint" role="status" aria-live="polite"></div>
   <div id="list"></div>
 </section>
@@ -129,6 +129,7 @@ async function start(){
     if(!branchList.length)throw new Error('تعذر العثور على الفرع المخصص لحسابك');
     ctx={rid:st[0].restaurant_id,bid:st[0].branch_id,mode:st[0].restaurants.system_mode||'online_cashier'};
     $('cashierOnlyCreate').classList.toggle('hide',ctx.mode!=='cashier_only');
+    $('cashierSoundControl').classList.toggle('hide',ctx.mode==='cashier_only');
     const savedBranch=localStorage.getItem('pager-cashier-branch:'+ctx.rid);
     if(branchList.some(x=>x.id===savedBranch))ctx.bid=savedBranch;
     $('rn').textContent=st[0].restaurants.name;
@@ -204,8 +205,12 @@ function draw(){
   const activeEnd=activeId?active.selectionEnd:null;
   if(!orders.length){L.innerHTML='<p class="empty">لا توجد طلبات نشطة حالياً.</p>';return}
   L.innerHTML=orders.map(o=>{
-    const customerInfo='<div class="customer-order-info">'+(o.table_number?'<div>🪑 الطاولة: <b>'+esc(o.table_number)+'</b></div>':'')+(o.customer_phone?'<div>📞 جوال العميل: <b>'+esc(o.customer_phone)+'</b></div>':'')+'</div>';const detail=o.itemsError?'<small>تفاصيل الأصناف ستظهر بعد تفعيل تحديث قاعدة البيانات.</small>':(o.items||[]).map(i=>'<div>'+esc(i.item_name)+' × '+Number(i.quantity)+' <small>('+Number(i.line_total).toFixed(2)+' ر.س)</small></div>').join('')||(ctx.mode==='cashier_only'?'<small>طلب كاشير — لا توجد أصناف إلكترونية.</small>':'<small>لا توجد تفاصيل أصناف لهذا الطلب.</small>');
-    return '<div class="order '+(o.status==='ready'?'ready':'')+'"><div class="row"><b>'+Number(o.number)+'</b><span>'+(o.status==='ready'?'جاهز':'قيد التحضير')+'</span><button data-a="qr" data-i="'+o.id+'">QR</button>'+(o.status==='ready'?'<button class="p" data-a="done" data-i="'+o.id+'">تم الاستلام</button>':'<button class="p" data-a="ready" data-i="'+o.id+'">جاهز</button>')+'</div><div class="invoice-box"><input id="inv-'+o.id+'" type="text" inputmode="numeric" placeholder="رقم الفاتورة الذي يكتبه الكاشير" value="'+esc(o.invoice_number||'')+'"><button data-a="saveInvoice" data-i="'+o.id+'">حفظ الفاتورة</button></div><div class="invoice-hint">رقم الطلب اليومي: '+Number(o.number)+' — مستقل عن رقم الفاتورة</div><div class="details">'+customerInfo+detail+'<strong>الإجمالي: '+Number(o.total_amount||0).toFixed(2)+' ر.س</strong></div></div>';
+    const cashierOnly=ctx.mode==='cashier_only';
+    const customerInfo='<div class="customer-order-info">'+(o.table_number?'<div>🪑 الطاولة: <b>'+esc(o.table_number)+'</b></div>':'')+(o.customer_phone?'<div>📞 جوال العميل: <b>'+esc(o.customer_phone)+'</b></div>':'')+'</div>';
+    const detail=o.itemsError?'<small>تفاصيل الأصناف ستظهر بعد تفعيل تحديث قاعدة البيانات.</small>':(o.items||[]).map(i=>'<div>'+esc(i.item_name)+' × '+Number(i.quantity)+' <small>('+Number(i.line_total).toFixed(2)+' ر.س)</small></div>').join('')||'<small>لا توجد تفاصيل أصناف لهذا الطلب.</small>';
+    const invoiceEditor=cashierOnly?'':'<div class="invoice-box"><input id="inv-'+o.id+'" type="text" inputmode="numeric" placeholder="رقم الفاتورة الذي يكتبه الكاشير" value="'+esc(o.invoice_number||'')+'"><button data-a="saveInvoice" data-i="'+o.id+'">حفظ الفاتورة</button></div>';
+    const summary=cashierOnly?'<div class="invoice-hint">رقم الفاتورة: '+esc(o.invoice_number||'—')+' · رقم الطلب اليومي: '+Number(o.number)+'</div>':'<div class="invoice-hint">رقم الطلب اليومي: '+Number(o.number)+' — مستقل عن رقم الفاتورة</div><div class="details">'+customerInfo+detail+'<strong>الإجمالي: '+Number(o.total_amount||0).toFixed(2)+' ر.س</strong></div>';
+    return '<div class="order '+(o.status==='ready'?'ready':'')+'"><div class="row"><b>'+Number(o.number)+'</b><span>'+(o.status==='ready'?'جاهز':'قيد التحضير')+'</span><button data-a="qr" data-i="'+o.id+'">QR</button>'+(o.status==='ready'?'<button class="p" data-a="done" data-i="'+o.id+'">تم الاستلام</button>':'<button class="p" data-a="ready" data-i="'+o.id+'">جاهز</button>')+'</div>'+invoiceEditor+summary+'</div>';
   }).join('');
   if(activeId){
     const restored=$(activeId);
