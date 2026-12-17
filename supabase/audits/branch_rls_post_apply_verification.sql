@@ -52,7 +52,7 @@ with checks as (
       where schemaname = 'public' and tablename = 'orders'
         and policyname = 'orders_staff_read' and cmd = 'SELECT'
     ),
-    'Cashier reads must be constrained to staff.branch_id'
+    'Cashier reads must be constrained to staff.branch_id and an active cashier assignment'
   union all
   select
     'managed restaurants block owner branch writes',
@@ -84,13 +84,43 @@ with checks as (
     'Cashiers should see only their assigned branch'
   union all
   select
-    'order items parent-order policy exists',
-    exists (
-      select 1 from pg_policies
-      where schemaname = 'public' and tablename = 'order_items'
-        and policyname = 'staff_read_order_items' and cmd = 'SELECT'
+    'order-items policy layout enforces parent-order scope and platform-admin access',
+    (
+      -- Supported split layout created by the branch-scoped RLS migration.
+      (
+        exists (
+          select 1 from pg_policies
+          where schemaname = 'public' and tablename = 'order_items'
+            and policyname = 'staff_read_order_items'
+            and cmd = 'SELECT'
+            and qual ilike '%orders%'
+            and qual ilike '%branch_id%'
+        )
+        and exists (
+          select 1 from pg_policies
+          where schemaname = 'public' and tablename = 'order_items'
+            and policyname = 'order_items_platform_admin'
+            and cmd = 'ALL'
+            and qual ilike '%is_platform_admin%'
+            and with_check ilike '%is_platform_admin%'
+        )
+      )
+      or
+      -- Supported unified layout: one SELECT policy grants platform-admin
+      -- access and scopes staff access through the parent order and active
+      -- cashier assignment. Validate the expression, not just its name.
+      exists (
+        select 1 from pg_policies
+        where schemaname = 'public' and tablename = 'order_items'
+          and policyname = 'order_items_staff_read'
+          and cmd = 'SELECT'
+          and qual ilike '%is_platform_admin%'
+          and qual ilike '%orders%'
+          and qual ilike '%branch_id%'
+          and qual ilike '%is_active_cashier_for_branch%'
+      )
     ),
-    'Order item visibility must inherit parent order access'
+    'Accepts either the migration split policies or the verified unified policy pattern; broad restaurant-wide access is not accepted'
   union all
   select
     'cashier-only mode blocks customer online order inserts',
@@ -105,15 +135,6 @@ with checks as (
         and not t.tgisinternal
     ),
     'Direct calls to customer-order RPCs must not bypass cashier-only mode'
-  union all
-  select
-    'platform admin order-items policy exists',
-    exists (
-      select 1 from pg_policies
-      where schemaname = 'public' and tablename = 'order_items'
-        and policyname = 'order_items_platform_admin' and cmd = 'ALL'
-    ),
-    'Platform admin access remains explicit'
 )
 select check_name, passed, note
 from checks
