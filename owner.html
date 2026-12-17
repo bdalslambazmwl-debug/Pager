@@ -589,6 +589,20 @@ function riyadhDateString() {
   }).format(new Date());
 }
 
+// Load every matching row in bounded pages; Supabase may cap a single response.
+async function fetchAllRows(buildQuery, pageSize = 500) {
+  const allRows = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const {data, error} = await buildQuery()
+      .range(offset, offset + pageSize - 1);
+    if (error) return {data: null, error};
+    const page = data || [];
+    allRows.push(...page);
+    if (page.length < pageSize) break;
+  }
+  return {data: allRows, error: null};
+}
+
 async function loadBranchPerformanceReport() {
   const restaurantId = selectedRestaurant;
   const requestId = ++branchReportRequestId;
@@ -624,12 +638,13 @@ async function loadBranchPerformanceReport() {
     return;
   }
   const ids = branchRows.map(branch => branch.id);
-  const {data: orders, error} = await client
+  const {data: orders, error} = await fetchAllRows(() => client
     .from("orders")
-    .select("branch_id,status,total_amount")
+    .select("id,branch_id,status,total_amount")
     .in("branch_id", ids)
     .gte("order_day", start)
-    .lte("order_day", end);
+    .lte("order_day", end)
+    .order("id", {ascending: true}));
   if (requestId !== branchReportRequestId || restaurantId !== selectedRestaurant) return;
   if (error) {
     messageBox.textContent = "تعذر تحميل بيانات التقرير: " + error.message;
@@ -828,12 +843,13 @@ async function loadSalesPeriodReport() {
     ? branchRows.filter(branch => branch.id === branchId)
     : branchRows;
   const ids = selectedBranches.map(branch => branch.id);
-  const {data: orders, error} = await client
+  const {data: orders, error} = await fetchAllRows(() => client
     .from("orders")
-    .select("branch_id,order_day,status,total_amount")
+    .select("id,branch_id,order_day,status,total_amount")
     .in("branch_id", ids)
     .gte("order_day", start)
-    .lte("order_day", end);
+    .lte("order_day", end)
+    .order("id", {ascending: true}));
   if (requestId !== salesPeriodRequestId || restaurantId !== selectedRestaurant) return;
   if (error) {
     messageBox.textContent = "تعذر تحميل التقرير: " + error.message;
@@ -913,12 +929,13 @@ async function loadOrderHistory() {
     return;
   }
 
-  const {data: rows, error} = await client
+  const {data: rows, error} = await fetchAllRows(() => client
     .from("orders")
     .select("id,number,invoice_number,status,total_amount,order_day,branch_id,token")
     .in("branch_id", validBranchIds)
     .eq("order_day", date)
-    .order("number", {ascending: false});
+    .order("number", {ascending: false})
+    .order("id", {ascending: true}));
 
   if (requestId !== historyRequestId || restaurantId !== selectedRestaurant) return;
   if (error) {
