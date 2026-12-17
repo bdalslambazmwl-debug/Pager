@@ -99,9 +99,9 @@ function render(o){
   const m={preparing:'جاري تحضير طلبك',ready:'طلبك جاهز، تفضّل بالاستلام',collected:'تم استلام الطلب، شكراً لك',cancelled:'تم إلغاء الطلب'};
   $('s').textContent=m[o.status]||'';
   $('googleReview').hidden=!(o.status==='collected'&&reviewUrl);
-  if(o.status==='collected'&&!reviewLookupDone)loadGoogleReviewUrl();
   if(o.status!=='ready'&&last==='ready'){stopAlert();alertStopped=false;localStorage.removeItem('pager-customer-alert-stopped:'+t);}
   last=o.status;
+  if(o.status==='collected'&&!reviewLookupDone)loadGoogleReviewUrl();
   if(o.status==='ready'){
     if(alertTimer){$('snd').textContent='إيقاف التنبيه';}
     else if(alertStopped){$('snd').textContent='تم إيقاف التنبيه';}
