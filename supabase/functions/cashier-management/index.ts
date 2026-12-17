@@ -429,7 +429,11 @@ Deno.serve(async (req: Request) => {
           ? payload.account_id
           : "";
 
-      const active = payload?.active === true;
+      if (typeof payload?.active !== "boolean") {
+        return respond({ error: "قيمة حالة الكاشير غير صحيحة." }, 400);
+      }
+
+      const active = payload.active;
 
       const { data: account, error: accountError } =
         await admin
