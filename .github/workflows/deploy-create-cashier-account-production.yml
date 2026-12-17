@@ -1,0 +1,27 @@
+name: Manually Deploy Cashier Account Function to Production
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_production:
+        description: "Type DEPLOY-CASHIER-PRODUCTION to publish create-cashier-account to the production project"
+        required: true
+        type: string
+
+jobs:
+  deploy:
+    if: ${{ inputs.confirm_production == 'DEPLOY-CASHIER-PRODUCTION' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+
+      - name: Deploy cashier account function to production
+        run: supabase functions deploy create-cashier-account --project-ref vssbdzwvztgvwlxbsjym
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
