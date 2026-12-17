@@ -1,3 +1,23 @@
+-- Add the management mode flag expected by the platform and owner dashboards.
+-- Existing restaurants default to platform-managed until the platform explicitly enables self-service.
+alter table public.restaurants
+  add column if not exists management_mode text not null default 'managed_by_raneen';
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conrelid = 'public.restaurants'::regclass
+      and conname = 'restaurants_management_mode_check'
+  ) then
+    alter table public.restaurants
+      add constraint restaurants_management_mode_check
+      check (management_mode in ('managed_by_raneen', 'self_service'));
+  end if;
+end
+$$;
+
 -- Enforce platform-managed owner mode for the Google review URL RPC.
 -- Existing RLS policies already gate owner/manager writes on management_mode='self_service'.
 -- This closes the SECURITY DEFINER RPC exception when the platform manages the restaurant.
