@@ -52,7 +52,7 @@ with checks as (
       where schemaname = 'public' and tablename = 'orders'
         and policyname = 'orders_staff_read' and cmd = 'SELECT'
     ),
-    'Cashier reads must be constrained to staff.branch_id and an active cashier assignment'
+    'Cashier reads must be constrained to staff.branch_id'
   union all
   select
     'managed restaurants block owner branch writes',
@@ -86,7 +86,6 @@ with checks as (
   select
     'order-items policy layout enforces parent-order scope and platform-admin access',
     (
-      -- Supported split layout created by the branch-scoped RLS migration.
       (
         exists (
           select 1 from pg_policies
@@ -106,9 +105,6 @@ with checks as (
         )
       )
       or
-      -- Supported unified layout: one SELECT policy grants platform-admin
-      -- access and scopes staff access through the parent order and active
-      -- cashier assignment. Validate the expression, not just its name.
       exists (
         select 1 from pg_policies
         where schemaname = 'public' and tablename = 'order_items'
@@ -120,7 +116,7 @@ with checks as (
           and qual ilike '%is_active_cashier_for_branch%'
       )
     ),
-    'Accepts either the migration split policies or the verified unified policy pattern; broad restaurant-wide access is not accepted'
+    'Accepts split or unified policies only when parent-order branch scope and platform-admin access are both enforced'
   union all
   select
     'cashier-only mode blocks customer online order inserts',
@@ -135,6 +131,41 @@ with checks as (
         and not t.tgisinternal
     ),
     'Direct calls to customer-order RPCs must not bypass cashier-only mode'
+  union all
+  select
+    'cashier_accounts branch FK is deferred and blocks orphaning',
+    exists (
+      select 1 from pg_constraint
+      where conrelid = 'public.cashier_accounts'::regclass
+        and conname = 'cashier_accounts_branch_restaurant_fkey'
+        and contype = 'f'
+        and confdeltype = 'a'
+        and condeferrable
+        and condeferred
+    ),
+    'Branch deletion must fail at transaction end if cashier accounts remain assigned'
+  union all
+  select
+    'staff branch FK is deferred and blocks orphaning',
+    exists (
+      select 1 from pg_constraint
+      where conrelid = 'public.staff'::regclass
+        and conname = 'staff_branch_restaurant_fkey'
+        and contype = 'f'
+        and confdeltype = 'a'
+        and condeferrable
+        and condeferred
+    ),
+    'Branch deletion must fail at transaction end if staff remain assigned'
+  union all
+  select
+    'platform admin order-items policy exists',
+    exists (
+      select 1 from pg_policies
+      where schemaname = 'public' and tablename = 'order_items'
+        and policyname = 'order_items_platform_admin' and cmd = 'ALL'
+    ),
+    'Platform admin access remains explicit'
 )
 select check_name, passed, note
 from checks
