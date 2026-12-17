@@ -284,7 +284,8 @@ $('go').onclick=async()=>{
 $('forgot').onclick=async()=>{
   $('err').textContent='';
   const email=$('em').value.trim();
-  if(!email){$('err').textContent='اكتب البريد الإلكتروني أولاً.';$('em').focus();return}
+  if(!email){$('err').textContent='اكتب اسم المستخدم أولاً.';$('em').focus();return}
+  if(!email.includes('@')){$('err').textContent='لتغيير كلمة المرور، تواصل مع مدير المنصة.';return}
   try{
     const client=window.supabase.createClient(U,K);
     const {error}=await client.auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/reset-password.html'});
