@@ -148,24 +148,12 @@ Deno.serve(async (req: Request) => {
       }, 403);
     }
 
-    // مدير المنصة يستطيع الإدارة؛ غير ذلك يلزم أن يكون مالكًا أو مديرًا للمطعم.
+    // إدارة حسابات الكاشير حصرية لمدير منصة رنين.
+    // لا نسمح لمالك المطعم أو مديره بإنشاء الحسابات أو تعديلها.
     if (!platformAdmin) {
-      const { data: staff, error: staffError } = await admin
-        .from("staff")
-        .select("role")
-        .eq("user_id", userData.user.id)
-        .eq("restaurant_id", restaurantId)
-        .maybeSingle();
-
-      if (
-        staffError ||
-        !staff ||
-        !["owner", "manager"].includes(staff.role)
-      ) {
-        return respond({
-          error: "ليس لديك صلاحية إدارة كاشيري هذا المطعم.",
-        }, 403);
-      }
+      return respond({
+        error: "إدارة حسابات الكاشير متاحة لمدير منصة رنين فقط.",
+      }, 403);
     }
 
     // عرض حسابات الكاشير.
