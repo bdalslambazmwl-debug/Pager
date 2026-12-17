@@ -84,13 +84,39 @@ with checks as (
     'Cashiers should see only their assigned branch'
   union all
   select
-    'order items parent-order policy exists',
-    exists (
-      select 1 from pg_policies
-      where schemaname = 'public' and tablename = 'order_items'
-        and policyname = 'staff_read_order_items' and cmd = 'SELECT'
+    'order-items policy layout enforces parent-order scope and platform-admin access',
+    (
+      (
+        exists (
+          select 1 from pg_policies
+          where schemaname = 'public' and tablename = 'order_items'
+            and policyname = 'staff_read_order_items'
+            and cmd = 'SELECT'
+            and qual ilike '%orders%'
+            and qual ilike '%branch_id%'
+        )
+        and exists (
+          select 1 from pg_policies
+          where schemaname = 'public' and tablename = 'order_items'
+            and policyname = 'order_items_platform_admin'
+            and cmd = 'ALL'
+            and qual ilike '%is_platform_admin%'
+            and with_check ilike '%is_platform_admin%'
+        )
+      )
+      or
+      exists (
+        select 1 from pg_policies
+        where schemaname = 'public' and tablename = 'order_items'
+          and policyname = 'order_items_staff_read'
+          and cmd = 'SELECT'
+          and qual ilike '%is_platform_admin%'
+          and qual ilike '%orders%'
+          and qual ilike '%branch_id%'
+          and qual ilike '%is_active_cashier_for_branch%'
+      )
     ),
-    'Order item visibility must inherit parent order access'
+    'Accepts split or unified policies only when parent-order branch scope and platform-admin access are both enforced'
   union all
   select
     'cashier-only mode blocks customer online order inserts',
