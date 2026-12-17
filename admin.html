@@ -90,6 +90,19 @@
       <div id="ownerInviteLink"></div>
     </section>
 
+    <section id="cashierAccountsSection">
+      <h3>إدارة الكاشير</h3>
+      <p class="help">إنشاء حساب كاشير باسم مستخدم وكلمة مرور وربطه بفرع محدد. الدخول متاح باسم المستخدم.</p>
+      <select id="cashierRestaurant"></select>
+      <select id="cashierBranch"><option value="">اختر الفرع</option></select>
+      <input id="cashierUsername" type="text" autocomplete="off" placeholder="اسم المستخدم (إنجليزي)">
+      <input id="cashierPassword" type="password" autocomplete="new-password" placeholder="كلمة المرور — 8 خانات على الأقل">
+      <button id="createCashierBtn">إنشاء حساب الكاشير</button>
+      <div id="cashierMessage" class="help"></div>
+      <h4>حسابات الكاشير المسجلة</h4>
+      <div id="cashierAccountsList"></div>
+    </section>
+
     <section id="subscriptionsSection">
       <h3>إضافة اشتراك</h3>
       <select id="subscriptionRestaurant"></select>
@@ -171,6 +184,7 @@
   );
 
   let restaurants = [];
+  let branches = [];
 
   $("subscriptionStart").value = new Date().toLocaleDateString("en-CA");
   $("paymentDate").value = new Date().toLocaleDateString("en-CA");
@@ -236,7 +250,9 @@
     $("branchCount").textContent = (b.data || []).length;
     $("subscriptionCount").textContent = (s.data || []).length;
 
-    ["branchRestaurant", "subscriptionRestaurant", "ownerRestaurant", "paymentRestaurant"].forEach(id => {
+    branches = b.data || [];
+
+    ["branchRestaurant", "subscriptionRestaurant", "ownerRestaurant", "paymentRestaurant", "cashierRestaurant"].forEach(id => {
       const select = $(id);
       select.replaceChildren();
 
@@ -247,6 +263,24 @@
         select.appendChild(option);
       });
     });
+
+    function populateCashierBranches() {
+      const select = $("cashierBranch");
+      const current = select.value;
+      select.replaceChildren();
+      const placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = "اختر الفرع";
+      select.appendChild(placeholder);
+      branches.filter(branch => branch.restaurant_id === $("cashierRestaurant").value).forEach(branch => {
+        const option = document.createElement("option");
+        option.value = branch.id;
+        option.textContent = branch.name;
+        select.appendChild(option);
+      });
+      if (current && [...select.options].some(option => option.value === current)) select.value = current;
+    }
+    populateCashierBranches();
 
     const subscriptionBranch = $("subscriptionBranch");
     const selectedSubBranch = subscriptionBranch.value;
@@ -421,8 +455,105 @@
       list.appendChild(div);
     });
 
+    await loadCashierAccounts();
     showMessage("تم تحميل البيانات بنجاح.");
   }
+
+
+  async function loadCashierAccounts() {
+    const list = $("cashierAccountsList");
+    list.replaceChildren();
+    const { data, error } = await client.from("staff")
+      .select("user_id,username,restaurant_id,branch_id")
+      .eq("role", "cashier")
+      .order("username");
+    if (error) {
+      const message = document.createElement("p");
+      message.className = "help";
+      message.textContent = "تعذر تحميل حسابات الكاشير: " + error.message;
+      list.appendChild(message);
+      return;
+    }
+    (data || []).forEach(account => {
+      const restaurant = restaurants.find(item => item.id === account.restaurant_id);
+      const branch = branches.find(item => item.id === account.branch_id);
+      const item = document.createElement("div");
+      item.className = "item";
+      const title = document.createElement("strong");
+      title.textContent = account.username || "حساب قديم بالبريد";
+      item.appendChild(title);
+      const details = document.createElement("div");
+      details.className = "help";
+      details.textContent = (restaurant?.name || "مطعم") + " — " + (branch?.name || "غير مربوط بفرع");
+      item.appendChild(details);
+      list.appendChild(item);
+    });
+    if (!(data || []).length) {
+      const empty = document.createElement("p");
+      empty.className = "help";
+      empty.textContent = "لا توجد حسابات كاشير مسجلة.";
+      list.appendChild(empty);
+    }
+  }
+
+  $("cashierRestaurant").onchange = () => {
+    $("cashierBranch").value = "";
+    const select = $("cashierBranch");
+    select.replaceChildren();
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = "اختر الفرع";
+    select.appendChild(placeholder);
+    branches.filter(branch => branch.restaurant_id === $("cashierRestaurant").value).forEach(branch => {
+      const option = document.createElement("option");
+      option.value = branch.id;
+      option.textContent = branch.name;
+      select.appendChild(option);
+    });
+  };
+
+  $("createCashierBtn").onclick = async () => {
+    const restaurant_id = $("cashierRestaurant").value;
+    const branch_id = $("cashierBranch").value;
+    const username = $("cashierUsername").value.trim().toLowerCase();
+    const password = $("cashierPassword").value;
+    const message = $("cashierMessage");
+    if (!restaurant_id || !branch_id || !username || !password) {
+      message.textContent = "اختر المطعم والفرع وأدخل اسم المستخدم وكلمة المرور.";
+      return;
+    }
+    const { data: { session }, error: sessionError } = await client.auth.getSession();
+    if (sessionError || !session) {
+      message.textContent = "انتهت جلسة مدير المنصة. سجّل الدخول مجددًا.";
+      return;
+    }
+    const button = $("createCashierBtn");
+    button.disabled = true;
+    button.textContent = "جارٍ إنشاء الحساب...";
+    message.textContent = "";
+    try {
+      const response = await fetch(`${window.CFG.url}/functions/v1/create-cashier-account`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "apikey": window.CFG.key,
+          "Authorization": `Bearer ${session.access_token}`
+        },
+        body: JSON.stringify({ restaurant_id, branch_id, username, password })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "تعذر إنشاء حساب الكاشير.");
+      message.textContent = "تم إنشاء حساب الكاشير بنجاح: " + result.username + " — " + result.branch_name;
+      $("cashierUsername").value = "";
+      $("cashierPassword").value = "";
+      await loadCashierAccounts();
+    } catch (error) {
+      message.textContent = "تعذر إنشاء الحساب: " + error.message;
+    } finally {
+      button.disabled = false;
+      button.textContent = "إنشاء حساب الكاشير";
+    }
+  };
 
   $("loginBtn").onclick = async () => {
     $("loginMessage").textContent = "جاري تسجيل الدخول...";
