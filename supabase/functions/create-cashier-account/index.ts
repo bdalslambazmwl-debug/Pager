@@ -13,16 +13,26 @@ const json = (body: Record<string, unknown>, status = 200) =>
   });
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
+
+  if (req.method !== "POST") {
+    return json({ error: "Method not allowed" }, 405);
+  }
 
   const authorization = req.headers.get("Authorization");
-  if (!authorization?.startsWith("Bearer ")) return json({ error: "تسجيل الدخول مطلوب." }, 401);
+
+  if (!authorization?.startsWith("Bearer ")) {
+    return json({ error: "تسجيل الدخول مطلوب." }, 401);
+  }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+
   if (!supabaseUrl || !anonKey || !serviceRoleKey) {
+    console.error("Cashier setup: missing server environment variable.");
     return json({ error: "إعدادات الخادم غير مكتملة." }, 500);
   }
 
@@ -31,14 +41,19 @@ Deno.serve(async (req: Request) => {
       global: { headers: { Authorization: authorization } },
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const { data: userData, error: userError } = await callerClient.auth.getUser();
-    if (userError || !userData.user) return json({ error: "جلسة الدخول غير صالحة." }, 401);
 
-    // Use the same authorization RPC as admin.html so the dashboard and
-    // Edge Function cannot disagree about who is a platform administrator.
+    const { data: userData, error: userError } =
+      await callerClient.auth.getUser();
+
+    if (userError || !userData.user) {
+      return json({ error: "جلسة الدخول غير صالحة." }, 401);
+    }
+
     const { data: isPlatformAdmin, error: permissionError } =
       await callerClient.rpc("is_platform_admin");
+
     if (permissionError || isPlatformAdmin !== true) {
+      console.error("Cashier permission check failed:", permissionError?.message);
       return json({ error: "هذه العملية متاحة لمدير المنصة فقط." }, 403);
     }
 
@@ -47,16 +62,25 @@ Deno.serve(async (req: Request) => {
     });
 
     const body = await req.json();
-    const restaurantId = String(body.restaurant_id || "");
-    const branchId = String(body.branch_id || "");
+
+    const restaurantId = String(body.restaurant_id || "").trim();
+    const branchId = String(body.branch_id || "").trim();
     const username = String(body.username || "").trim().toLowerCase();
     const password = String(body.password || "");
 
-    if (!restaurantId || !branchId) return json({ error: "اختر المطعم والفرع." }, 400);
-    if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
-      return json({ error: "اسم المستخدم من 3 إلى 32 حرفًا: إنجليزي صغير أو أرقام أو . _ -" }, 400);
+    if (!restaurantId || !branchId) {
+      return json({ error: "اختر المطعم والفرع." }, 400);
     }
-    if (password.length < 8) return json({ error: "كلمة المرور يجب ألا تقل عن 8 خانات." }, 400);
+
+    if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
+      return json({
+        error: "اسم المستخدم من 3 إلى 32 حرفًا: إنجليزي صغير أو أرقام أو . _ -",
+      }, 400);
+    }
+
+    if (password.length < 8) {
+      return json({ error: "كلمة المرور يجب ألا تقل عن 8 خانات." }, 400);
+    }
 
     const { data: branch, error: branchError } = await admin
       .from("branches")
@@ -64,17 +88,53 @@ Deno.serve(async (req: Request) => {
       .eq("id", branchId)
       .eq("restaurant_id", restaurantId)
       .maybeSingle();
-    if (branchError || !branch) return json({ error: "الفرع لا يتبع المطعم المحدد." }, 400);
+
+    // فصل خطأ قاعدة البيانات عن عدم وجود الفرع
+    if (branchError) {
+      console.error("Cashier branch lookup database error:", {
+        code: branchError.code,
+        message: branchError.message,
+        details: branchError.details,
+        hint: branchError.hint,
+        restaurant_id: restaurantId,
+        branch_id: branchId,
+      });
+
+      return json({
+        error: "حدث خطأ أثناء التحقق من الفرع. راجع سجلات الخادم.",
+      }, 500);
+    }
+
+    if (!branch) {
+      console.error("Cashier branch not found:", {
+        restaurant_id: restaurantId,
+        branch_id: branchId,
+      });
+
+      return json({
+        error: "الفرع غير موجود أو لا يتبع المطعم المحدد.",
+      }, 400);
+    }
 
     const email = `${username}@cashier.raneen.invalid`;
-    const { data: created, error: createError } = await admin.auth.admin.createUser({
-      email,
-      password,
-      email_confirm: true,
-      user_metadata: { username, account_type: "cashier" },
-    });
+
+    const { data: created, error: createError } =
+      await admin.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+        user_metadata: {
+          username,
+          account_type: "cashier",
+        },
+      });
+
     if (createError || !created.user) {
-      return json({ error: createError?.message || "تعذر إنشاء حساب الدخول." }, 400);
+      console.error("Cashier auth creation failed:", createError?.message);
+
+      return json({
+        error: createError?.message || "تعذر إنشاء حساب الدخول.",
+      }, 400);
     }
 
     const { error: staffError } = await admin.from("staff").insert({
@@ -86,10 +146,19 @@ Deno.serve(async (req: Request) => {
     });
 
     if (staffError) {
+      console.error("Cashier staff insert failed:", {
+        code: staffError.code,
+        message: staffError.message,
+        details: staffError.details,
+        hint: staffError.hint,
+      });
+
       await admin.auth.admin.deleteUser(created.user.id);
+
       const message = staffError.code === "23505"
         ? "اسم المستخدم مستخدم من قبل. اختر اسمًا آخر."
-        : staffError.message;
+        : "تعذر حفظ حساب الكاشير في جدول الموظفين.";
+
       return json({ error: message }, 400);
     }
 
@@ -100,7 +169,15 @@ Deno.serve(async (req: Request) => {
       branch_id: branchId,
       branch_name: branch.name,
     });
+
   } catch (error) {
-    return json({ error: error instanceof Error ? error.message : "حدث خطأ غير متوقع." }, 500);
+    console.error(
+      "Cashier function unexpected error:",
+      error instanceof Error ? error.message : error
+    );
+
+    return json({
+      error: "حدث خطأ غير متوقع أثناء إنشاء حساب الكاشير.",
+    }, 500);
   }
 });
