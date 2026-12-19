@@ -327,12 +327,12 @@ BEGIN
   IF v_restaurant_id IS NULL THEN
     RAISE EXCEPTION 'Order not found';
   END IF;
-  IF NOT EXISTS (
-    SELECT 1
-    FROM public.branches b
-    WHERE b.id = v_branch_id
-      AND b.is_active = true
-  ) THEN
+  PERFORM 1
+  FROM public.branches b
+  WHERE b.id = v_branch_id
+    AND b.is_active = true
+  FOR UPDATE;
+  IF NOT FOUND THEN
     RAISE EXCEPTION 'This branch is inactive';
   END IF;
   IF NOT EXISTS (
