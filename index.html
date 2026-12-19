@@ -47,6 +47,7 @@ header button{width:auto;margin:0;padding:8px 14px}
   <button type="button" id="forgot">نسيت كلمة المرور؟ إرسال رابط استعادة</button>
   <div class="err" id="err"></div>
 </section>
+<section id="boot" class="hide"><h1>جاري تجهيز شاشة الكاشير</h1><p class="empty" style="margin-top:18px">يتم تحميل بيانات الفرع والطلبات…</p></section>
 <section id="app" class="hide">
   <header><div><strong id="rn"></strong><br><small id="bn"></small></div><button id="out">خروج</button></header>
   <label id="branchSelectLabel" for="branchSelect">اختر الفرع</label>
@@ -67,7 +68,7 @@ header button{width:auto;margin:0;padding:8px 14px}
 <script>
 const U=CFG.url,K=CFG.key,$=i=>document.getElementById(i);
 let S=JSON.parse(localStorage.getItem('sess')||'null'),ctx=null,tm=null,orders=[],branchList=[],loadSequence=0,seenOrderIds=null,cashierAudio=null,soundEnabled=false;
-const show=v=>{$('login').classList.toggle('hide',v!=='login');$('app').classList.toggle('hide',v!=='app')};
+const show=v=>{$('login').classList.toggle('hide',v!=='login');$('boot').classList.toggle('hide',v!=='boot');$('app').classList.toggle('hide',v!=='app')};
 async function tok(g,d){
   const r=await fetch(U+'/auth/v1/token?grant_type='+g,{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify(d)});
   const j=await r.json();
@@ -157,7 +158,7 @@ async function start(){
   $('list').innerHTML='';
   $('loadMessage').textContent='';
   $('bn').textContent='';
-  show('login');
+  show('boot');
   try{
     const me=await api('/auth/v1/user');
     const st=await api('/rest/v1/staff?select=restaurant_id,branch_id,username,role,restaurants(name,system_mode)&user_id=eq.'+encodeURIComponent(me.id)+'&role=eq.cashier&limit=1');
@@ -178,8 +179,10 @@ async function start(){
     $('branchSelect').style.display=st[0].branch_id?'none':'block';
     $('branchSelectLabel').style.display=st[0].branch_id?'none':'block';
     $('bn').textContent=(branchList.find(x=>x.id===ctx.bid)||branchList[0]).name;
+    // لا تعرض شاشة الكاشير حتى تكتمل أول قراءة لطلبات الفرع الحالي وعناصرها.
+    await load();
+    if(!ctx)return;
     show('app');
-    load();
     clearInterval(tm);
     tm=setInterval(load,4000);
   }catch(e){
