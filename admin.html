@@ -508,6 +508,31 @@
       details.className = "help";
       details.textContent = (restaurant?.name || "مطعم") + " — " + (branch?.name || "غير مربوط بفرع");
       item.appendChild(details);
+
+      const passwordRow = document.createElement("div");
+      passwordRow.style.display = "flex";
+      passwordRow.style.gap = "8px";
+      passwordRow.style.marginTop = "10px";
+      passwordRow.style.flexWrap = "wrap";
+
+      const newPassword = document.createElement("input");
+      newPassword.type = "password";
+      newPassword.autocomplete = "new-password";
+      newPassword.minLength = 8;
+      newPassword.placeholder = "كلمة المرور الجديدة (8 خانات على الأقل)";
+      newPassword.dataset.cashierPasswordFor = account.user_id;
+      newPassword.style.flex = "1";
+      newPassword.style.minWidth = "220px";
+
+      const changeButton = document.createElement("button");
+      changeButton.type = "button";
+      changeButton.className = "secondary";
+      changeButton.textContent = "تغيير كلمة المرور";
+      changeButton.dataset.changeCashierPassword = account.user_id;
+
+      passwordRow.appendChild(newPassword);
+      passwordRow.appendChild(changeButton);
+      item.appendChild(passwordRow);
       list.appendChild(item);
     });
     if (!(data || []).length) {
@@ -517,6 +542,54 @@
       list.appendChild(empty);
     }
   }
+
+ 
+  $("cashierAccountsList").onclick = async event => {
+    const button = event.target.closest("[data-change-cashier-password]");
+    if (!button) return;
+
+    const userId = button.dataset.changeCashierPassword;
+    const passwordInput = $("cashierAccountsList").querySelector(
+      '[data-cashier-password-for="' + userId + '"]'
+    );
+    const password = passwordInput?.value || "";
+    const message = $("cashierMessage");
+
+    if (password.length < 8) {
+      message.textContent = "كلمة المرور الجديدة يجب ألا تقل عن 8 خانات.";
+      return;
+    }
+
+    const { data: { session }, error: sessionError } = await client.auth.getSession();
+    if (sessionError || !session) {
+      message.textContent = "انتهت جلسة مدير المنصة. سجّل الدخول مجددًا.";
+      return;
+    }
+
+    button.disabled = true;
+    button.textContent = "جارٍ التغيير...";
+    message.textContent = "";
+    try {
+      const response = await fetch(`${window.CFG.url}/functions/v1/change-cashier-password`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "apikey": window.CFG.key,
+          "Authorization": `Bearer ${session.access_token}`
+        },
+        body: JSON.stringify({ user_id: userId, password })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "تعذر تغيير كلمة المرور.");
+      passwordInput.value = "";
+      message.textContent = "تم تغيير كلمة مرور حساب الكاشير بنجاح.";
+    } catch (error) {
+      message.textContent = "تعذر تغيير كلمة المرور: " + error.message;
+    } finally {
+      button.disabled = false;
+      button.textContent = "تغيير كلمة المرور";
+    }
+  };
 
   $("cashierRestaurant").onchange = () => {
     $("cashierBranch").value = "";
