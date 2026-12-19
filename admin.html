@@ -234,7 +234,7 @@
 
     const [r, b, s, p] = await Promise.all([
       client.from("restaurants").select("id,name,slug,system_mode,management_mode,created_at").order("created_at", {ascending:false}),
-      client.from("branches").select("id,restaurant_id,name"),
+      client.from("branches").select("id,restaurant_id,name,is_active"),
       client.from("subscriptions").select("id,restaurant_id,branch_id,plan_name,amount,status,starts_at,ends_at,created_at").order("created_at", {ascending:false}),
       client.from("subscription_payments").select("id,restaurant_id,subscription_id,amount,payment_date,payment_method,reference_number,notes,status,created_at").order("payment_date", {ascending:false})
     ]);
@@ -272,7 +272,7 @@
       placeholder.value = "";
       placeholder.textContent = "اختر الفرع";
       select.appendChild(placeholder);
-      branches.filter(branch => branch.restaurant_id === $("cashierRestaurant").value).forEach(branch => {
+      branches.filter(branch => branch.restaurant_id === $("cashierRestaurant").value && branch.is_active !== false).forEach(branch => {
         const option = document.createElement("option");
         option.value = branch.id;
         option.textContent = branch.name;
@@ -290,7 +290,7 @@
     branchPlaceholder.value = "";
     branchPlaceholder.textContent = "اختر الفرع المراد الاشتراك له";
     subscriptionBranch.appendChild(branchPlaceholder);
-    (b.data || []).filter(branch => branch.restaurant_id === subRestaurantId).forEach(branch => {
+    (b.data || []).filter(branch => branch.restaurant_id === subRestaurantId && branch.is_active !== false).forEach(branch => {
       const option = document.createElement("option");
       option.value = branch.id;
       option.textContent = branch.name;
@@ -469,10 +469,28 @@
       const branchLine = document.createElement("div");
       branchLine.className = "help";
       branchLine.style.marginTop = "8px";
-      branchLine.textContent = restaurantBranches.length
-        ? "الفروع: " + restaurantBranches.map(branch => branch.name).join("، ")
-        : "لا توجد فروع مسجلة.";
+      branchLine.textContent = restaurantBranches.length ? "إدارة حالة الفروع:" : "لا توجد فروع مسجلة.";
       div.appendChild(branchLine);
+
+      restaurantBranches.forEach(branch => {
+        const branchItem = document.createElement("div");
+        branchItem.style.display = "flex";
+        branchItem.style.alignItems = "center";
+        branchItem.style.justifyContent = "space-between";
+        branchItem.style.gap = "10px";
+        branchItem.style.flexWrap = "wrap";
+        branchItem.style.padding = "8px 0";
+        branchItem.style.borderTop = "1px solid #eee";
+        const branchName = document.createElement("span");
+        branchName.textContent = branch.name + (branch.is_active === false ? " — موقوف" : " — نشط");
+        const toggle = document.createElement("button");
+        toggle.type = "button";
+        toggle.className = "secondary";
+        toggle.dataset.toggleBranch = branch.id;
+        toggle.textContent = branch.is_active === false ? "تفعيل الفرع" : "إيقاف الفرع";
+        branchItem.append(branchName, toggle);
+        div.appendChild(branchItem);
+      });
 
       list.appendChild(div);
     });
@@ -481,6 +499,25 @@
     showMessage("تم تحميل البيانات بنجاح.");
   }
 
+
+  $("restaurantsList").onclick = async event => {
+    const button = event.target.closest("[data-toggle-branch]");
+    if (!button) return;
+    const branch = branches.find(item => item.id === button.dataset.toggleBranch);
+    if (!branch) return;
+    const nextActive = branch.is_active === false;
+    const action = nextActive ? "تفعيل" : "إيقاف";
+    if (!confirm("هل تريد " + action + " فرع " + branch.name + "؟")) return;
+    button.disabled = true;
+    const { error } = await client.from("branches").update({ is_active: nextActive }).eq("id", branch.id);
+    if (error) {
+      button.disabled = false;
+      showMessage("تعذر " + action + " الفرع: " + error.message, true);
+      return;
+    }
+    showMessage(nextActive ? "تم تفعيل الفرع." : "تم إيقاف الفرع.");
+    await loadData();
+  };
 
   async function loadCashierAccounts() {
     const list = $("cashierAccountsList");
@@ -526,7 +563,7 @@
     placeholder.value = "";
     placeholder.textContent = "اختر الفرع";
     select.appendChild(placeholder);
-    branches.filter(branch => branch.restaurant_id === $("cashierRestaurant").value).forEach(branch => {
+    branches.filter(branch => branch.restaurant_id === $("cashierRestaurant").value && branch.is_active !== false).forEach(branch => {
       const option = document.createElement("option");
       option.value = branch.id;
       option.textContent = branch.name;
