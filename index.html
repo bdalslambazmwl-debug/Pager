@@ -75,7 +75,21 @@ async function tok(g,d){
   S={access_token:j.access_token,refresh_token:j.refresh_token,exp:Math.floor(Date.now()/1000)+j.expires_in};
   localStorage.setItem('sess',JSON.stringify(S));
 }
-function out(){S=null;localStorage.removeItem('sess');clearInterval(tm);show('login')}
+function out(){
+  S=null;
+  localStorage.removeItem('sess');
+  clearInterval(tm);
+  tm=null;
+  loadSequence++;
+  ctx=null;
+  orders=[];
+  branchList=[];
+  seenOrderIds=null;
+  $('list').innerHTML='';
+  $('loadMessage').textContent='';
+  $('m').classList.add('hide');
+  show('login');
+}
 async function api(p,o={}){
   if(S.exp-60<Date.now()/1000){try{await tok('refresh_token',{refresh_token:S.refresh_token})}catch(e){out();throw e}}
   const r=await fetch(U+p,{...o,headers:{apikey:K,Authorization:'Bearer '+S.access_token,'Content-Type':'application/json',...(o.headers||{})}});
@@ -132,6 +146,18 @@ document.addEventListener('pointerdown',()=>{
   if(soundEnabled)enableCashierAudio();
 },{once:true});
 async function start(){
+  // امسح أي بيانات شاشة سابقة فور بدء جلسة كاشير جديدة.
+  clearInterval(tm);
+  tm=null;
+  loadSequence++;
+  ctx=null;
+  orders=[];
+  branchList=[];
+  seenOrderIds=null;
+  $('list').innerHTML='';
+  $('loadMessage').textContent='';
+  $('bn').textContent='';
+  show('login');
   try{
     const me=await api('/auth/v1/user');
     const st=await api('/rest/v1/staff?select=restaurant_id,branch_id,username,role,restaurants(name,system_mode)&user_id=eq.'+encodeURIComponent(me.id)+'&role=eq.cashier&limit=1');
@@ -152,14 +178,31 @@ async function start(){
     $('branchSelect').style.display=st[0].branch_id?'none':'block';
     $('branchSelectLabel').style.display=st[0].branch_id?'none':'block';
     $('bn').textContent=(branchList.find(x=>x.id===ctx.bid)||branchList[0]).name;
-    show('app');load();clearInterval(tm);tm=setInterval(load,4000);
-  }catch(e){$('err').textContent=e.message;show('login')}
+    show('app');
+    load();
+    clearInterval(tm);
+    tm=setInterval(load,4000);
+  }catch(e){
+    ctx=null;
+    orders=[];
+    branchList=[];
+    $('list').innerHTML='';
+    $('loadMessage').textContent='';
+    $('err').textContent=e.message;
+    show('login');
+  }
 }
 $('branchSelect').onchange=()=>{
   const selected=branchList.find(x=>x.id===$('branchSelect').value);
   if(!selected)return;
-  ctx.bid=selected.id;localStorage.setItem('pager-cashier-branch:'+ctx.rid,ctx.bid);$('bn').textContent=selected.name;
-  orders=[];seenOrderIds=null;$('list').innerHTML='<p class="empty">جاري تحميل طلبات هذا الفرع...</p>';
+  // إبطال أي تحميل سابق ومسح الطلبات قبل عرض طلبات الفرع الجديد.
+  loadSequence++;
+  ctx.bid=selected.id;
+  localStorage.setItem('pager-cashier-branch:'+ctx.rid,ctx.bid);
+  $('bn').textContent=selected.name;
+  orders=[];
+  seenOrderIds=null;
+  $('list').innerHTML='<p class="empty">جاري تحميل طلبات هذا الفرع...</p>';
   $('loadMessage').textContent='';
   load();
 };
