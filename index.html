@@ -136,7 +136,8 @@ async function start(){
     const me=await api('/auth/v1/user');
     const st=await api('/rest/v1/staff?select=restaurant_id,branch_id,username,role,restaurants(name,system_mode)&user_id=eq.'+encodeURIComponent(me.id)+'&role=eq.cashier&limit=1');
     if(!st.length || st[0].role!=='cashier')throw new Error('هذا الحساب غير مخصص لدخول الكاشير');
-    branchList=await api('/rest/v1/branches?select=id,name&restaurant_id=eq.'+st[0].restaurant_id+'&order=created_at.asc');
+    branchList=await api('/rest/v1/branches?select=id,name,is_active&restaurant_id=eq.'+st[0].restaurant_id+'&order=created_at.asc');
+    branchList=branchList.filter(x=>x.is_active!==false);
     if(st[0].branch_id)branchList=branchList.filter(x=>x.id===st[0].branch_id);
     if(!branchList.length)throw new Error('لا يوجد فرع مرتبط بحساب الكاشير');
     ctx={rid:st[0].restaurant_id,bid:branchList[0].id,mode:st[0].restaurants.system_mode||'online_cashier'};
@@ -168,6 +169,16 @@ async function load(){
   const requestId=++loadSequence;
   const branchId=ctx.bid;
   try{
+    const activeBranch=await api('/rest/v1/branches?select=id&id=eq.'+branchId+'&is_active=eq.true');
+    if(!activeBranch.length){
+      clearInterval(tm);
+      loadSequence++;
+      ctx=null;
+      orders=[];
+      $('err').textContent='هذا الفرع موقوف حاليًا. لا يمكن للكاشير العمل عليه حتى يعيد مدير المنصة تفعيله.';
+      show('login');
+      return;
+    }
     const latest=await api('/rest/v1/orders?select=id,number,invoice_number,token,status,total_amount,table_number,customer_phone&branch_id=eq.'+branchId+'&status=in.(preparing,ready)&order=number.desc');
     if(requestId!==loadSequence||!ctx||ctx.bid!==branchId)return;
     if(seenOrderIds===null){seenOrderIds=new Set(latest.map(o=>o.id));}
