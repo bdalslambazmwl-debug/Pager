@@ -233,7 +233,7 @@
     showMessage("جاري تحميل البيانات...");
 
     const [r, b, s, p] = await Promise.all([
-      client.from("restaurants").select("id,name,slug,system_mode,created_at").order("created_at", {ascending:false}),
+      client.from("restaurants").select("id,name,slug,system_mode,management_mode,created_at").order("created_at", {ascending:false}),
       client.from("branches").select("id,restaurant_id,name"),
       client.from("subscriptions").select("id,restaurant_id,branch_id,plan_name,amount,status,starts_at,ends_at,created_at").order("created_at", {ascending:false}),
       client.from("subscription_payments").select("id,restaurant_id,subscription_id,amount,payment_date,payment_method,reference_number,notes,status,created_at").order("payment_date", {ascending:false})
@@ -444,6 +444,28 @@
       saveMode.textContent = "حفظ نوع النظام";
       div.appendChild(saveMode);
 
+      const managementLine = document.createElement("div");
+      managementLine.className = "help";
+      managementLine.style.marginTop = "8px";
+      managementLine.textContent = "الإدارة الحالية: " +
+        (item.management_mode === "self_service" ? "إدارة بواسطة المالك" : "إدارة بواسطة رنين");
+      div.appendChild(managementLine);
+
+      const managementSelect = document.createElement("select");
+      managementSelect.dataset.managementFor = item.id;
+      managementSelect.innerHTML =
+        '<option value="managed_by_raneen">إدارة بواسطة رنين</option>' +
+        '<option value="self_service">إدارة بواسطة المالك</option>';
+      managementSelect.value = item.management_mode || "managed_by_raneen";
+      div.appendChild(managementSelect);
+
+      const saveManagement = document.createElement("button");
+      saveManagement.type = "button";
+      saveManagement.className = "secondary";
+      saveManagement.dataset.saveManagement = item.id;
+      saveManagement.textContent = "حفظ وضع الإدارة";
+      div.appendChild(saveManagement);
+
       const branchLine = document.createElement("div");
       branchLine.className = "help";
       branchLine.style.marginTop = "8px";
@@ -486,6 +508,14 @@
       details.className = "help";
       details.textContent = (restaurant?.name || "مطعم") + " — " + (branch?.name || "غير مربوط بفرع");
       item.appendChild(details);
+
+      const changeButton = document.createElement("button");
+      changeButton.type = "button";
+      changeButton.className = "secondary";
+      changeButton.dataset.changeCashier = account.user_id;
+      changeButton.textContent = "تغيير كلمة المرور";
+      item.appendChild(changeButton);
+
       list.appendChild(item);
     });
     if (!(data || []).length) {
@@ -495,6 +525,57 @@
       list.appendChild(empty);
     }
   }
+
+  $("cashierAccountsList").onclick = async event => {
+    const button = event.target.closest("button[data-change-cashier]");
+    if (!button) return;
+
+    const user_id = button.dataset.changeCashier;
+    const password = prompt("أدخل كلمة المرور الجديدة للكاشير (8 خانات على الأقل):");
+    if (password === null) return;
+    if (password.length < 8 || password.length > 72) {
+      $("cashierMessage").textContent = "كلمة المرور يجب أن تكون من 8 إلى 72 خانة.";
+      return;
+    }
+
+    const confirmation = prompt("أعد إدخال كلمة المرور الجديدة للتأكيد:");
+    if (confirmation === null) return;
+    if (password !== confirmation) {
+      $("cashierMessage").textContent = "كلمتا المرور غير متطابقتين.";
+      return;
+    }
+
+    const { data: { session }, error: sessionError } = await client.auth.getSession();
+    if (sessionError || !session) {
+      $("cashierMessage").textContent = "انتهت جلسة مدير المنصة. سجّل الدخول مجددًا.";
+      return;
+    }
+
+    button.disabled = true;
+    button.textContent = "جارٍ التغيير...";
+    $("cashierMessage").textContent = "";
+
+    try {
+      const response = await fetch(`${window.CFG.url}/functions/v1/change-cashier-password`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "apikey": window.CFG.key,
+          "Authorization": `Bearer ${session.access_token}`
+        },
+        body: JSON.stringify({ user_id, password })
+      });
+
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "تعذر تغيير كلمة المرور.");
+      $("cashierMessage").textContent = result.message || "تم تغيير كلمة المرور بنجاح.";
+    } catch (error) {
+      $("cashierMessage").textContent = "تعذر تغيير كلمة المرور: " + error.message;
+    } finally {
+      button.disabled = false;
+      button.textContent = "تغيير كلمة المرور";
+    }
+  };
 
   $("cashierRestaurant").onchange = () => {
     $("cashierBranch").value = "";
@@ -588,7 +669,7 @@
     }
 
     const system_mode = $("restaurantMode").value || "online_cashier";
-    const { error } = await client.from("restaurants").insert({name, slug, system_mode});
+    const { error } = await client.from("restaurants").insert({name, slug, system_mode, management_mode: "managed_by_raneen"});
     if (error) return showMessage(error.message, true);
 
     $("restaurantName").value = "";
@@ -597,18 +678,35 @@
   };
 
   $("restaurantsList").onclick = async event => {
-    const button = event.target.closest("[data-save-mode]");
+    const systemButton = event.target.closest("[data-save-mode]");
+    const managementButton = event.target.closest("[data-save-management]");
+    const button = systemButton || managementButton;
     if (!button) return;
-    const restaurantId = button.dataset.saveMode;
-    const select = $("restaurantsList").querySelector('[data-mode-for="' + restaurantId + '"]');
+
+    const isManagement = Boolean(managementButton);
+    const restaurantId = isManagement
+      ? managementButton.dataset.saveManagement
+      : systemButton.dataset.saveMode;
+    const selector = isManagement
+      ? '[data-management-for="' + restaurantId + '"]'
+      : '[data-mode-for="' + restaurantId + '"]';
+    const select = $("restaurantsList").querySelector(selector);
     if (!select) return;
+
     button.disabled = true;
+    const field = isManagement ? "management_mode" : "system_mode";
     const { error } = await client.from("restaurants")
-      .update({system_mode: select.value})
+      .update({[field]: select.value})
       .eq("id", restaurantId);
     button.disabled = false;
-    if (error) return showMessage("تعذر حفظ نوع النظام: " + error.message, true);
-    showMessage("تم تحديث نوع نظام المطعم.");
+
+    if (error) {
+      return showMessage(
+        (isManagement ? "تعذر حفظ وضع الإدارة: " : "تعذر حفظ نوع النظام: ") + error.message,
+        true
+      );
+    }
+    showMessage(isManagement ? "تم تحديث وضع إدارة المطعم." : "تم تحديث نوع نظام المطعم.");
     await loadData();
   };
 

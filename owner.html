@@ -196,6 +196,10 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 <h3>مطاعمي</h3>
 <select id="restaurantSelect"></select>
 
+<div id="ownerManagementNotice" class="empty-state" hidden style="margin:16px 0">
+  هذا المطعم تحت إدارة رنين. يمكنك متابعة التقارير وسجل الطلبات، أما إدارة الفروع والقائمة فتتم بواسطة فريق رنين.
+</div>
+<div id="ownerManagementTools">
 <h3>إدارة الفروع</h3>
 <section class="restaurant" id="branchManagement">
   <form id="branchForm">
@@ -238,10 +242,7 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 
 <h3>أصناف القائمة</h3>
 <div id="items"></div>
-
-
-<hr>
-
+</div>
 
 <hr>
 <h3>تقرير أداء الفروع</h3>
@@ -308,6 +309,7 @@ let restaurants = [];
 let categories = [];
 let items = [];
 let selectedRestaurant = "";
+let managementMode = "managed_by_raneen";
 let editingItemId = null;
 let accountEmail = "";
 let historyRows = [];
@@ -476,7 +478,7 @@ async function loadDashboard() {
 
   const {data, error} = await client
     .from("restaurants")
-    .select("id,name,slug,google_review_url")
+    .select("id,name,slug,google_review_url,management_mode")
     .in("id", ids);
 
   if (error) {
@@ -497,6 +499,10 @@ async function loadDashboard() {
   selectedRestaurant = restaurants[0].id;
   $("restaurantSelect").value = selectedRestaurant;
   $("googleReviewUrl").value = restaurants[0].google_review_url || "";
+  managementMode = restaurants[0].management_mode || "managed_by_raneen";
+  const ownerCanManage = managementMode === "self_service";
+  $("ownerManagementTools").hidden = !ownerCanManage;
+  $("ownerManagementNotice").hidden = ownerCanManage;
 
   $("description").textContent = "تم تسجيل الدخول بنجاح.";
   await loadBranches();
