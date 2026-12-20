@@ -35,7 +35,7 @@ language sql
 stable
 security definer
 set search_path = ''
-as $
+as $$
   select auth.uid() is not null and exists (
     select 1
     from public.staff s
@@ -43,7 +43,7 @@ as $
       and s.restaurant_id::text = p_restaurant_id
       and s.role = 'owner'
   );
-$;
+$$;
 
 revoke all on function public.is_raneen_restaurant_owner(text) from public, anon, authenticated;
 grant execute on function public.is_raneen_restaurant_owner(text) to authenticated;
