@@ -293,14 +293,20 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 (() => {
 "use strict";
 
-const SUPABASE_URL = "https://vssbdzwvztgvwlxbsjym.supabase.co";
-const SUPABASE_KEY = "sb_publishable_4FxSwFKY44yRKerqxacjpQ_VwoOXLWD";
-const OWNER_REDIRECT = "https://pager-order.vercel.app/owner.html";
+const CFG = window.CFG;
+if (!CFG || !CFG.url || !CFG.key) {
+  document.getElementById("description").textContent = "تعذر تحميل إعدادات بيئة التجربة.";
+  throw new Error("Missing staging Supabase configuration");
+}
+const SUPABASE_URL = CFG.url;
+const SUPABASE_KEY = CFG.key;
+const OWNER_REDIRECT = new URL("/owner.html", location.origin).href;
 
 const $ = id => document.getElementById(id);
 let client;
