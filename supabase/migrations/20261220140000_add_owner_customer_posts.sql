@@ -24,11 +24,7 @@ revoke all on table public.customer_posts from public, anon, authenticated;
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('raneen-posts', 'raneen-posts', true, 5242880, array['image/jpeg','image/png','image/webp'])
-on conflict (id) do update
-set public = excluded.public,
-    file_size_limit = excluded.file_size_limit,
-    allowed_mime_types = excluded.allowed_mime_types;
-
+;
 create or replace function public.is_raneen_restaurant_owner(p_restaurant_id text)
 returns boolean
 language sql
@@ -48,7 +44,6 @@ $$;
 revoke all on function public.is_raneen_restaurant_owner(text) from public, anon, authenticated;
 grant execute on function public.is_raneen_restaurant_owner(text) to authenticated;
 
-drop policy if exists raneen_posts_owner_upload on storage.objects;
 create policy raneen_posts_owner_upload
 on storage.objects for insert to authenticated
 with check (
@@ -56,7 +51,6 @@ with check (
   and public.is_raneen_restaurant_owner((storage.foldername(name))[1])
 );
 
-drop policy if exists raneen_posts_owner_delete on storage.objects;
 create policy raneen_posts_owner_delete
 on storage.objects for delete to authenticated
 using (
