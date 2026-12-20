@@ -169,6 +169,11 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 @media(max-width:360px){.items-grid{grid-template-columns:1fr}.product-media{height:185px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 
+#customerPostsList .customer-post-card{display:grid;grid-template-columns:110px 1fr;gap:13px;align-items:center;padding:12px;margin-top:10px;border:1px solid #e9e5dc;border-radius:15px;background:#fff}
+#customerPostsList .customer-post-card img{width:110px;height:90px;object-fit:cover;border-radius:11px}
+#customerPostsList .customer-post-card p{margin:0 0 8px;color:#536176;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+#customerPostsList .customer-post-card button{margin:0;padding:9px 12px;font-size:12px;background:#a9322a}
+@media(max-width:420px){#customerPostsList .customer-post-card{grid-template-columns:82px 1fr}#customerPostsList .customer-post-card img{width:82px;height:78px}}
 </style>
 </head>
 <body>
@@ -205,6 +210,19 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
     <button id="branchCancelButton" class="secondary" type="button" hidden>إلغاء التعديل</button>
   </form>
   <div id="branches" aria-live="polite"></div>
+</section>
+
+<h3>بوست رنين في صفحة متابعة العميل</h3>
+<section class="restaurant" id="customerPostsSection">
+  <p style="color:#697386;font-size:13px;margin-top:0">أضف صورة تظهر لعملائك في صفحة متابعة الطلب. يمكنك كتابة نص اختياري وإدارة بوستات مطعمك من هنا.</p>
+  <form id="customerPostForm">
+    <label for="customerPostImage">صورة البوست</label>
+    <input id="customerPostImage" type="file" accept="image/jpeg,image/png,image/webp" required>
+    <label for="customerPostCaption">نص اختياري</label>
+    <textarea id="customerPostCaption" maxlength="500" placeholder="اكتب رسالة قصيرة لعملائك (اختياري)"></textarea>
+    <button id="customerPostSaveButton" class="green" type="submit">نشر البوست</button>
+  </form>
+  <div id="customerPostsList" aria-live="polite" style="margin-top:14px">جارٍ تحميل البوستات...</div>
 </section>
 
 <h3>رابط تقييم المطعم على Google</h3>
@@ -293,14 +311,20 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 (() => {
 "use strict";
 
-const SUPABASE_URL = "https://vssbdzwvztgvwlxbsjym.supabase.co";
-const SUPABASE_KEY = "sb_publishable_4FxSwFKY44yRKerqxacjpQ_VwoOXLWD";
-const OWNER_REDIRECT = "https://pager-order.vercel.app/owner.html";
+const CFG = window.CFG;
+if (!CFG || !CFG.url || !CFG.key) {
+  document.getElementById("description").textContent = "تعذر تحميل إعدادات بيئة التجربة.";
+  throw new Error("Missing staging Supabase configuration");
+}
+const SUPABASE_URL = CFG.url;
+const SUPABASE_KEY = CFG.key;
+const OWNER_REDIRECT = new URL("/owner.html", location.origin).href;
 
 const $ = id => document.getElementById(id);
 let client;
@@ -501,6 +525,7 @@ async function loadDashboard() {
   $("description").textContent = "تم تسجيل الدخول بنجاح.";
   await loadBranches();
   await loadMenu();
+  await loadCustomerPosts();
 }
 
 function riyadhDateString() {
@@ -1227,6 +1252,95 @@ async function toggleItem(item) {
   await loadMenu();
 }
 
+async function loadCustomerPosts() {
+  const list = $("customerPostsList");
+  if (!selectedRestaurant) { list.textContent = "اختر المطعم لعرض بوستاته."; return; }
+  list.textContent = "جارٍ تحميل البوستات...";
+  const {data, error} = await client.rpc("owner_list_customer_posts", {
+    p_restaurant_id: selectedRestaurant
+  });
+  if (error) { list.textContent = "تعذر تحميل البوستات: " + error.message; return; }
+  list.replaceChildren();
+  if (!data || !data.length) {
+    list.textContent = "لا توجد بوستات منشورة لهذا المطعم حتى الآن.";
+    return;
+  }
+  data.forEach(post => {
+    const card = document.createElement("article");
+    card.className = "customer-post-card";
+    const image = document.createElement("img");
+    image.alt = "بوست المطعم";
+    image.loading = "lazy";
+    image.src = client.storage.from("raneen-posts").getPublicUrl(post.image_path).data.publicUrl;
+    const details = document.createElement("div");
+    const caption = document.createElement("p");
+    caption.textContent = post.caption || "بدون نص";
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "حذف البوست";
+    remove.addEventListener("click", async () => {
+      if (!confirm("هل تريد حذف هذا البوست من صفحة متابعة العميل؟")) return;
+      remove.disabled = true;
+      const {data: path, error: deleteError} = await client.rpc("owner_delete_customer_post", {
+        p_restaurant_id: selectedRestaurant,
+        p_post_id: post.id
+      });
+      if (deleteError) {
+        remove.disabled = false;
+        message("تعذر حذف البوست: " + deleteError.message);
+        return;
+      }
+      if (path) {
+        const {error: storageError} = await client.storage.from("raneen-posts").remove([path]);
+        if (storageError) message("تم حذف البوست من صفحة العميل، لكن تعذر حذف ملف الصورة من التخزين: " + storageError.message, true);
+        else message("تم حذف البوست بنجاح.", true);
+      }
+      await loadCustomerPosts();
+    });
+    details.append(caption, remove);
+    card.append(image, details);
+    list.appendChild(card);
+  });
+}
+
+$("customerPostForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!selectedRestaurant) { message("اختر المطعم أولاً."); return; }
+  const file = $("customerPostImage").files?.[0];
+  if (!file) { message("اختر صورة للبوست."); return; }
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+    message("اختر صورة JPG أو PNG أو WebP بحجم لا يتجاوز 5 ميجابايت.");
+    return;
+  }
+  const button = $("customerPostSaveButton");
+  button.disabled = true;
+  const extension = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+  const imagePath = selectedRestaurant + "/" + crypto.randomUUID() + "." + extension;
+  const {error: uploadError} = await client.storage.from("raneen-posts").upload(imagePath, file, {
+    cacheControl: "3600", upsert: false, contentType: file.type
+  });
+  if (uploadError) {
+    button.disabled = false;
+    message("تعذر رفع صورة البوست: " + uploadError.message);
+    return;
+  }
+  const {error} = await client.rpc("owner_create_customer_post", {
+    p_restaurant_id: selectedRestaurant,
+    p_image_path: imagePath,
+    p_caption: $("customerPostCaption").value.trim() || null
+  });
+  if (error) {
+    await client.storage.from("raneen-posts").remove([imagePath]);
+    button.disabled = false;
+    message("تعذر نشر البوست: " + error.message);
+    return;
+  }
+  $("customerPostForm").reset();
+  button.disabled = false;
+  message("تم نشر البوست وسيظهر في صفحة متابعة طلبات هذا المطعم.", true);
+  await loadCustomerPosts();
+});
+
 async function initialize() {
   if (!window.supabase) {
     $("description").textContent = "تعذر تشغيل الصفحة.";
@@ -1385,6 +1499,7 @@ $("restaurantSelect").addEventListener("change", async () => {
   await loadBranches();
   $("historyBranchSelect").value = "";
   await loadMenu();
+  await loadCustomerPosts();
 });
 
 $("reportStartDate").value = riyadhDateString();
