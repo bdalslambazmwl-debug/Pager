@@ -35,6 +35,7 @@ header button{width:auto;margin:0;padding:8px 14px}
 #m svg{width:100%;height:auto}
 #m b{font-size:48px;display:block}
 #m small{display:block;word-break:break-all;color:#5d6a64;margin-top:8px}
+@media print{body>*{visibility:hidden!important}#m,#m *{visibility:visible!important}#m{position:absolute;inset:0;background:#fff!important;padding:0;display:flex!important;align-items:center;justify-content:center}#m div{box-shadow:none;border:0}#mc,#mp{display:none!important}}
 </style>
 </head>
 <body>
@@ -54,7 +55,7 @@ header button{width:auto;margin:0;padding:8px 14px}
   <button id="cashierSoundToggle" type="button" class="hide">تفعيل صوت الطلبات</button>
   <div id="cashierSoundHint" class="invoice-hint"></div>
   <section id="cashierOnlyCreate" class="hide" style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:12px">
-    <strong>إنشاء طلب برقم فاتورة POS</strong>
+    <strong>إنشاء فاتورة كاشير برقم فاتورة POS</strong>
     <input id="newInvoiceNumber" type="text" maxlength="80" autocomplete="off" placeholder="أدخل رقم الفاتورة" style="box-sizing:border-box;width:100%;padding:12px;margin:8px 0;border:1px solid var(--line);border-radius:9px;font:inherit">
     <button id="createInvoiceOrder" type="button">إنشاء الطلب وإظهار QR</button>
     <div id="createOrderMessage" class="invoice-hint"></div>
@@ -63,7 +64,7 @@ header button{width:auto;margin:0;padding:8px 14px}
   <div id="list"></div>
 </section>
 </main>
-<div id="m" class="hide"><div><span id="mLabel">رقم الفاتورة</span><b id="mn"></b><span id="mq"></span><small id="ml"></small><button id="mc" class="p">إغلاق</button></div></div>
+<div id="m" class="hide"><div><span id="mLabel">رقم الفاتورة</span><b id="mn"></b><span id="mq"></span><small id="ml"></small><button id="mp" type="button">طباعة QR على الفاتورة</button><button id="mc" class="p">إغلاق</button></div></div>
 <script>
 const U=CFG.url,K=CFG.key,$=i=>document.getElementById(i);
 let S=JSON.parse(localStorage.getItem('sess')||'null'),ctx=null,tm=null,orders=[],branchList=[],loadSequence=0,seenOrderIds=null,cashierAudio=null,soundEnabled=false,sessionSequence=0;
@@ -184,7 +185,7 @@ async function start(){
     if(!branchList.length)throw new Error('لا يوجد فرع مرتبط بحساب الكاشير');
 
     ctx={rid:st[0].restaurant_id,bid:branchList[0].id,mode:st[0].restaurants.system_mode||'online_cashier'};
-    $('cashierOnlyCreate').classList.toggle('hide',ctx.mode!=='cashier_only');
+    $('cashierOnlyCreate').classList.toggle('hide',!['cashier_only','online_cashier'].includes(ctx.mode));
     soundEnabled=ctx.mode==='online_cashier'&&localStorage.getItem('pager-cashier-sound:'+ctx.rid)==='1';
     updateSoundControl();
 
@@ -345,6 +346,7 @@ function showQR(o){
   $('mLabel').textContent='رقم الفاتورة';$('mn').textContent=o.invoice_number||'اكتب رقم الفاتورة واحفظها أولاً';$('mq').innerHTML=q.createSvgTag({cellSize:4,margin:2,scalable:true});$('ml').textContent=u;
   $('m').classList.remove('hide');
 }
+$('mp').onclick=()=>{if(!$('mq').innerHTML)return;window.print();};
 $('mc').onclick=()=>$('m').classList.add('hide');
 $('out').onclick=out;
 $('go').onclick=async()=>{
