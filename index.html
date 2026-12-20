@@ -55,7 +55,7 @@ header button{width:auto;margin:0;padding:8px 14px}
   <button id="cashierSoundToggle" type="button" class="hide">تفعيل صوت الطلبات</button>
   <div id="cashierSoundHint" class="invoice-hint"></div>
   <section id="cashierOnlyCreate" class="hide" style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:12px">
-    <strong>إنشاء طلب برقم فاتورة POS</strong>
+    <strong>إنشاء فاتورة كاشير برقم فاتورة POS</strong>
     <input id="newInvoiceNumber" type="text" maxlength="80" autocomplete="off" placeholder="أدخل رقم الفاتورة" style="box-sizing:border-box;width:100%;padding:12px;margin:8px 0;border:1px solid var(--line);border-radius:9px;font:inherit">
     <button id="createInvoiceOrder" type="button">إنشاء الطلب وإظهار QR</button>
     <div id="createOrderMessage" class="invoice-hint"></div>
@@ -185,7 +185,7 @@ async function start(){
     if(!branchList.length)throw new Error('لا يوجد فرع مرتبط بحساب الكاشير');
 
     ctx={rid:st[0].restaurant_id,bid:branchList[0].id,mode:st[0].restaurants.system_mode||'online_cashier'};
-    $('cashierOnlyCreate').classList.toggle('hide',ctx.mode!=='cashier_only');
+    $('cashierOnlyCreate').classList.toggle('hide',!['cashier_only','online_cashier'].includes(ctx.mode));
     soundEnabled=ctx.mode==='online_cashier'&&localStorage.getItem('pager-cashier-sound:'+ctx.rid)==='1';
     updateSoundControl();
 
