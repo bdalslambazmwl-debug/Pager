@@ -1347,16 +1347,16 @@ function normalizeMenuDigits(value) {
 }
 
 function parseMenuOcrText(text) {
-  const lines = String(text || "").split(/\r?\n/).map(line => line.replace(/[•●▪]/g, " ").trim()).filter(Boolean);
+  const lines = String(text || "").split(/\\r?\\n/).map(line => line.replace(/[•●▪]/g, " ").trim()).filter(Boolean);
   const rows = [];
   for (const raw of lines) {
-    const line = normalizeMenuDigits(raw).replace(/\s+/g, " ").trim();
-    const priceMatch = line.match(/(?:^|\s)(\d{1,5}(?:\.\d{1,2})?)\s*(?:ر\.س|ر\.س\.|ريال|ر.?س)?\s*$/i);
-    if (!priceMatch) continue;
-    const price = Number(priceMatch[1]);
-    const name = line.slice(0, priceMatch.index).replace(/[\-–—:|]+\s*$/, "").trim();
-    if (!name || !Number.isFinite(price) || price < 0) continue;
-    rows.push({name, price:String(price), category:"", description:"", raw});
+    const line = normalizeMenuDigits(raw).replace(/\\s+/g, " ").trim();
+    const priceMatch = line.match(/(?:^|\\s)(\\d{1,5}(?:\\.\\d{1,2})?)\\s*(?:ر\\.س|ر\\.س\\.|ريال|ر.?س)?\\s*$/i);
+    const price = priceMatch ? Number(priceMatch[1]) : null;
+    const name = (priceMatch ? line.slice(0, priceMatch.index) : line)
+      .replace(/[\\-–—:|]+\\s*$/, "").trim();
+    if (!name) continue;
+    rows.push({name, price:price !== null && Number.isFinite(price) && price >= 0 ? String(price) : "", category:"", description:"", raw, needsPrice:price === null});
   }
   return rows;
 }
@@ -1395,6 +1395,11 @@ function renderMenuImportRows(rows) {
     descriptionLabel.textContent = "الوصف (اختياري)";
     const description = document.createElement("textarea");
     description.value = row.description;
+    const warning = document.createElement("p");
+    warning.style.cssText = "font-size:12px;color:#b45309";
+    warning.textContent = row.needsPrice
+      ? "لم يتم التعرف على سعر واضح؛ أدخل السعر الصحيح يدويًا قبل الحفظ."
+      : "راجع السعر المستخرج وتأكد أنه يطابق الصورة.";
     const raw = document.createElement("p");
     raw.style.cssText = "font-size:11px;color:#8a6b3e;overflow-wrap:anywhere";
     raw.textContent = "النص المقروء: " + row.raw;
@@ -1423,7 +1428,7 @@ function renderMenuImportRows(rows) {
       $("itemForm").scrollIntoView({behavior:"smooth",block:"center"});
       $("menuImportStatus").textContent = "تم نقل بيانات الصنف إلى النموذج. اضغط «إضافة الصنف» بعد التأكد لحفظه.";
     });
-    card.append(heading,nameLabel,name,priceLabel,price,categoryLabel,category,descriptionLabel,description,raw,use);
+    card.append(heading,nameLabel,name,priceLabel,price,warning,categoryLabel,category,descriptionLabel,description,raw,use);
     host.appendChild(card);
   });
 }
@@ -1439,6 +1444,20 @@ $("startMenuImportButton").addEventListener("click", async () => {
     return;
   }
   if (!window.Tesseract) { status.textContent = "تعذر تحميل قارئ الصور. تحقق من الإنترنت وحدّث الصفحة."; return; }
+  let decodedImage;
+  try {
+    decodedImage = await createImageBitmap(file);
+    if (decodedImage.width > 12000 || decodedImage.height > 12000 ||
+        decodedImage.width * decodedImage.height > 40000000) {
+      status.textContent = "أبعاد الصورة كبيرة جدًا. اختر صورة أصغر أو التقطها بدقة أقل.";
+      decodedImage.close();
+      return;
+    }
+    decodedImage.close();
+  } catch {
+    status.textContent = "تعذر فتح الصورة. اختر ملف صورة صالحًا من JPG أو PNG أو WebP.";
+    return;
+  }
   const button = $("startMenuImportButton");
   button.disabled = true;
   status.textContent = "جارٍ تجهيز قارئ العربية لأول مرة...";
