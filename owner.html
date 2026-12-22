@@ -244,6 +244,22 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 <h3>رابط تقييم المطعم على Google</h3>
 <section class="restaurant"><label for="googleReviewUrl">رابط صفحة التقييم الخاصة بمطعمك</label><input id="googleReviewUrl" type="url" inputmode="url" placeholder="https://..."><button id="saveGoogleReviewUrl" type="button" class="green">حفظ رابط التقييم</button></section>
 
+
+<hr>
+
+<h3>استيراد أصناف من صورة المنيو</h3>
+<section class="restaurant" id="menuImageImport">
+  <p style="color:#697386;font-size:13px;margin-top:0">اختر صورة واضحة للمنيو من جوالك. ستتم قراءة النص في المتصفح، ثم تراجع الأصناف والأسعار وتعدلها قبل نقل كل صنف إلى نموذج الإضافة.</p>
+  <label for="menuImportImage">صورة المنيو (JPG أو PNG أو WebP)</label>
+  <input id="menuImportImage" type="file" accept="image/jpeg,image/png,image/webp">
+  <button id="startMenuImportButton" type="button" class="green">قراءة الصورة</button>
+  <p id="menuImportStatus" aria-live="polite" style="font-size:13px;color:#697386"></p>
+  <div id="menuImportReview" hidden>
+    <p style="font-size:13px;color:#697386">راجع كل اسم وسعر وقسم. القراءة الآلية قد تخطئ؛ السعر غير الواضح اتركه فارغًا ولا تعتمد عليه.</p>
+    <div id="menuImportRows"></div>
+  </div>
+</section>
+
 <hr>
 
 <h3>أقسام القائمة</h3>
@@ -326,6 +342,7 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
 <script>
 (() => {
 "use strict";
@@ -1319,6 +1336,133 @@ async function toggleItem(item) {
 
   await loadMenu();
 }
+
+
+function normalizeMenuDigits(value) {
+  return String(value || "").replace(/[٠-٩۰-۹]/g, digit => {
+    const arabic = "٠١٢٣٤٥٦٧٨٩", persian = "۰۱۲۳۴۵۶۷۸۹";
+    const a = arabic.indexOf(digit);
+    return String(a >= 0 ? a : persian.indexOf(digit));
+  }).replace(/[٫٬]/g, ".");
+}
+
+function parseMenuOcrText(text) {
+  const lines = String(text || "").split(/\r?\n/).map(line => line.replace(/[•●▪]/g, " ").trim()).filter(Boolean);
+  const rows = [];
+  for (const raw of lines) {
+    const line = normalizeMenuDigits(raw).replace(/\s+/g, " ").trim();
+    const priceMatch = line.match(/(?:^|\s)(\d{1,5}(?:\.\d{1,2})?)\s*(?:ر\.س|ر\.س\.|ريال|ر.?س)?\s*$/i);
+    if (!priceMatch) continue;
+    const price = Number(priceMatch[1]);
+    const name = line.slice(0, priceMatch.index).replace(/[\-–—:|]+\s*$/, "").trim();
+    if (!name || !Number.isFinite(price) || price < 0) continue;
+    rows.push({name, price:String(price), category:"", description:"", raw});
+  }
+  return rows;
+}
+
+function renderMenuImportRows(rows) {
+  const host = $("menuImportRows");
+  host.replaceChildren();
+  if (!rows.length) {
+    host.textContent = "لم أتمكن من تمييز أصناف بأسعار من الصورة. جرّب صورة أوضح أو أضف الأصناف يدويًا.";
+    return;
+  }
+  rows.forEach((row, index) => {
+    const card = document.createElement("article");
+    card.className = "category";
+    card.style.marginBottom = "12px";
+    const heading = document.createElement("strong");
+    heading.textContent = "الصنف " + (index + 1);
+    const nameLabel = document.createElement("label");
+    nameLabel.textContent = "اسم الصنف";
+    const name = document.createElement("input");
+    name.value = row.name;
+    name.autocomplete = "off";
+    const priceLabel = document.createElement("label");
+    priceLabel.textContent = "السعر (راجع الرقم)";
+    const price = document.createElement("input");
+    price.type = "number";
+    price.min = "0";
+    price.step = "0.01";
+    price.value = row.price;
+    const categoryLabel = document.createElement("label");
+    categoryLabel.textContent = "القسم (اكتب اسم قسم موجود)";
+    const category = document.createElement("input");
+    category.value = row.category;
+    category.placeholder = "مثال: المشروبات";
+    const descriptionLabel = document.createElement("label");
+    descriptionLabel.textContent = "الوصف (اختياري)";
+    const description = document.createElement("textarea");
+    description.value = row.description;
+    const raw = document.createElement("p");
+    raw.style.cssText = "font-size:11px;color:#8a6b3e;overflow-wrap:anywhere";
+    raw.textContent = "النص المقروء: " + row.raw;
+    const use = document.createElement("button");
+    use.type = "button";
+    use.className = "green";
+    use.textContent = "مراجعة ونقل إلى نموذج الصنف";
+    use.addEventListener("click", () => {
+      const cleanName = name.value.trim();
+      const cleanPrice = Number(price.value);
+      const categoryName = category.value.trim();
+      if (!cleanName || !price.value || !Number.isFinite(cleanPrice) || cleanPrice < 0 || !categoryName) {
+        $("menuImportStatus").textContent = "أكمل اسم الصنف والسعر والقسم بعد مراجعتها.";
+        return;
+      }
+      const match = categories.find(c => c.is_active && c.name.trim() === categoryName);
+      if (!match) {
+        $("menuImportStatus").textContent = "القسم «" + categoryName + "» غير موجود. أضفه أولًا من قسم أقسام القائمة، ثم ارجع لهذا الصنف.";
+        return;
+      }
+      resetItemForm();
+      $("itemName").value = cleanName;
+      $("itemPrice").value = cleanPrice;
+      $("itemDescription").value = description.value.trim();
+      $("itemCategory").value = match.id;
+      $("itemForm").scrollIntoView({behavior:"smooth",block:"center"});
+      $("menuImportStatus").textContent = "تم نقل بيانات الصنف إلى النموذج. اضغط «إضافة الصنف» بعد التأكد لحفظه.";
+    });
+    card.append(heading,nameLabel,name,priceLabel,price,categoryLabel,category,descriptionLabel,description,raw,use);
+    host.appendChild(card);
+  });
+}
+
+$("startMenuImportButton").addEventListener("click", async () => {
+  const file = $("menuImportImage").files?.[0];
+  const status = $("menuImportStatus");
+  const review = $("menuImportReview");
+  review.hidden = true;
+  if (!file) { status.textContent = "اختر صورة المنيو أولًا."; return; }
+  if (!["image/jpeg","image/png","image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+    status.textContent = "اختر JPG أو PNG أو WebP بحجم لا يتجاوز 5 ميجابايت.";
+    return;
+  }
+  if (!window.Tesseract) { status.textContent = "تعذر تحميل قارئ الصور. تحقق من الإنترنت وحدّث الصفحة."; return; }
+  const button = $("startMenuImportButton");
+  button.disabled = true;
+  status.textContent = "جارٍ تجهيز قارئ العربية لأول مرة...";
+  let worker;
+  try {
+    worker = await window.Tesseract.createWorker("ara", 1, {
+      logger: info => {
+        if (info.status === "recognizing text") status.textContent = "جارٍ قراءة الصورة: " + Math.round((info.progress || 0) * 100) + "%";
+      }
+    });
+    const result = await worker.recognize(file);
+    const rows = parseMenuOcrText(result.data.text);
+    renderMenuImportRows(rows);
+    review.hidden = false;
+    status.textContent = rows.length
+      ? "تم استخراج " + rows.length + " سطرًا مرشحًا. راجع الأسماء والأسعار يدويًا قبل نقلها."
+      : "انتهت القراءة، لكن لم يتم التعرف على أصناف بأسعار واضحة.";
+  } catch (error) {
+    status.textContent = "تعذرت قراءة الصورة: " + (error?.message || "خطأ غير معروف");
+  } finally {
+    if (worker) await worker.terminate();
+    button.disabled = false;
+  }
+});
 
 async function loadCustomerPosts() {
   const list = $("customerPostsList");
