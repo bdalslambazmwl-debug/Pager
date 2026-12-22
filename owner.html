@@ -1416,6 +1416,17 @@ function renderMenuImportRows(rows) {
     const raw = document.createElement("p");
     raw.style.cssText = "font-size:11px;color:#8a6b3e;overflow-wrap:anywhere";
     raw.textContent = "النص المقروء: " + row.raw;
+    const rowActions = document.createElement("div");
+    rowActions.style.cssText = "display:flex;gap:8px;flex-wrap:wrap";
+    const discard = document.createElement("button");
+    discard.type = "button";
+    discard.className = "secondary";
+    discard.textContent = "استبعاد هذا السطر";
+    discard.addEventListener("click", () => {
+      card.remove();
+      const remaining = host.querySelectorAll("article.category").length;
+      $("menuImportStatus").textContent = "تم استبعاد السطر. الأصناف المتبقية للمراجعة: " + remaining;
+    });
     const use = document.createElement("button");
     use.type = "button";
     use.className = "green";
@@ -1441,7 +1452,8 @@ function renderMenuImportRows(rows) {
       $("itemForm").scrollIntoView({behavior:"smooth",block:"center"});
       $("menuImportStatus").textContent = "تم نقل بيانات الصنف إلى النموذج. اضغط «إضافة الصنف» بعد التأكد لحفظه.";
     });
-    card.append(heading,nameLabel,name,priceLabel,price,warning,categoryLabel,category,descriptionLabel,description,raw,use);
+    rowActions.append(discard, use);
+    card.append(heading,nameLabel,name,priceLabel,price,warning,categoryLabel,category,descriptionLabel,description,raw,rowActions);
     host.appendChild(card);
   });
 }
