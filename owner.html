@@ -341,7 +341,6 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
 <script>
 (() => {
@@ -367,7 +366,38 @@ let branches = [];
 let editingBranchId = null;
 let recoveryMode = false;
 
-function renderRestaurantMenuQr() {
+let qrLibraryPromise = null;
+
+function ensureQRCodeLibrary() {
+  if (window.QRCode && typeof window.QRCode.toCanvas === "function") return Promise.resolve(window.QRCode);
+  if (!qrLibraryPromise) {
+    qrLibraryPromise = (async () => {
+      const sources = [
+        "https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js",
+        "https://unpkg.com/qrcode@1.5.4/build/qrcode.min.js"
+      ];
+      let lastError;
+      for (const src of sources) {
+        try {
+          await new Promise((resolve, reject) => {
+            const script = document.createElement("script");
+            script.src = src;
+            script.async = true;
+            script.onload = () => window.QRCode && typeof window.QRCode.toCanvas === "function"
+              ? resolve() : reject(new Error("مكتبة QR لم توفر واجهة الرسم المطلوبة"));
+            script.onerror = () => reject(new Error("تعذر تحميل المكتبة من " + src));
+            document.head.appendChild(script);
+          });
+          return window.QRCode;
+        } catch (error) { lastError = error; }
+      }
+      throw lastError || new Error("تعذر تحميل مولّد QR");
+    })().catch(error => { qrLibraryPromise = null; throw error; });
+  }
+  return qrLibraryPromise;
+}
+
+async function renderRestaurantMenuQr() {
   const restaurant = restaurants.find(r => r.id === selectedRestaurant);
   const input = $("restaurantMenuUrl");
   const canvasBox = $("restaurantMenuQrCanvas");
@@ -385,20 +415,18 @@ function renderRestaurantMenuQr() {
   url.searchParams.set("view", "1");
   input.value = url.href;
   download.disabled = true;
-  if (!window.QRCode || typeof window.QRCode.toCanvas !== "function") {
-    $("restaurantMenuQrMessage").textContent = "تعذر تحميل مولّد QR. حدّث الصفحة وحاول مجددًا.";
-    return;
-  }
-  const canvas = document.createElement("canvas");
-  window.QRCode.toCanvas(canvas, url.href, {width: 220, margin: 2, errorCorrectionLevel: "H"}, error => {
-    if (error) {
-      $("restaurantMenuQrMessage").textContent = "تعذر إنشاء QR: " + error.message;
-      return;
-    }
+  $("restaurantMenuQrMessage").textContent = "جارٍ تحميل مولّد QR...";
+  try {
+    const QRCode = await ensureQRCodeLibrary();
+    if (restaurant.id !== selectedRestaurant) return;
+    const canvas = document.createElement("canvas");
+    await QRCode.toCanvas(canvas, url.href, {width: 220, margin: 2, errorCorrectionLevel: "H"});
     canvasBox.replaceChildren(canvas);
     download.disabled = false;
     $("restaurantMenuQrMessage").textContent = "امسح الرمز لعرض قائمة الطعام دون إرسال طلب.";
-  });
+  } catch (error) {
+    $("restaurantMenuQrMessage").textContent = "تعذر إنشاء QR. يمكنك نسخ رابط القائمة واستخدامه مؤقتًا.";
+  }
 }
 $("copyRestaurantMenuUrl").addEventListener("click", async () => {
   const value = $("restaurantMenuUrl").value;
@@ -1359,17 +1387,74 @@ function normalizeMenuDigits(value) {
   }).replace(/٬/g, "").replace(/٫/g, ".");
 }
 
-function parseMenuOcrText(text) {
-  const lines = String(text || "").split(/\r?\n/).map(line => line.replace(/[•●▪]/g, " ").trim()).filter(Boolean);
+function parseMenuOcrWords(words, categoryName) {
+  const usable = (words || []).filter(word => word && word.text && word.bbox &&
+    Number(word.confidence ?? 0) >= 15);
+  const sorted = usable.map(word => ({
+    text: String(word.text).trim(),
+    x: (word.bbox.x0 + word.bbox.x1) / 2,
+    y: (word.bbox.y0 + word.bbox.y1) / 2,
+    h: Math.max(1, word.bbox.y1 - word.bbox.y0)
+  })).filter(word => word.text).sort((a, b) => a.y - b.y);
+  const lines = [];
+  for (const word of sorted) {
+    let line = lines.find(candidate => Math.abs(candidate.y - word.y) <= Math.max(22, word.h * 0.7));
+    if (!line) { line = {y:word.y, words:[]}; lines.push(line); }
+    line.words.push(word);
+    line.y = line.words.reduce((sum, item) => sum + item.y, 0) / line.words.length;
+  }
   const rows = [];
-  for (const raw of lines) {
-    const line = normalizeMenuDigits(raw).replace(/\s+/g, " ").trim();
-    const priceMatch = line.match(/(?:^|\s)(\d{1,5}(?:\.\d{1,2})?)\s*(?:ر\.س|ر\.س\.|ريال|ر.?س)?\s*$/i);
-    const price = priceMatch ? Number(priceMatch[1]) : null;
-    const name = (priceMatch ? line.slice(0, priceMatch.index) : line)
-      .replace(/[\-–—:|]+\s*$/, "").trim();
-    if (!name) continue;
-    rows.push({name, price:price !== null && Number.isFinite(price) && price >= 0 ? String(price) : "", category:"", description:"", raw, needsPrice:price === null});
+  for (const line of lines) {
+    const visualWords = line.words.sort((a, b) => b.x - a.x);
+    const raw = visualWords.map(word => word.text).join(" ").trim();
+    const normalized = normalizeMenuDigits(raw);
+    const priceMatch = normalized.match(/(?:^|\s)(\d{1,4}(?:[.,]\d{1,2})?)(?=\s|$)/);
+    const price = priceMatch ? Number(priceMatch[1].replace(",", ".")) : null;
+    const name = visualWords
+      .filter(word => !/^\d+[.,]?\d*$/.test(normalizeMenuDigits(word.text)) &&
+        !/^(ر.?س|ريال|﷼|السعر)$/i.test(word.text))
+      .map(word => word.text).join(" ").replace(/[|:،,؛]+/g, " ").trim();
+    if (!name || name.length < 3) continue;
+    rows.push({
+      name,
+      price:price !== null && Number.isFinite(price) && price >= 0 ? String(price) : "",
+      category:categoryName,
+      description:"",
+      raw,
+      needsPrice:price === null
+    });
+  }
+  return rows;
+}
+
+async function recognizeMenuQuadrants(worker, file, status) {
+  const bitmap = await createImageBitmap(file);
+  const width = bitmap.width, height = bitmap.height;
+  const regions = [
+    {x:0.03,y:0.06,w:0.44,h:0.34,category:"ركن الفتة"},
+    {x:0.52,y:0.06,w:0.45,h:0.34,category:"ركن المشويات"},
+    {x:0.03,y:0.40,w:0.44,h:0.30,category:"ركن الطواجن"},
+    {x:0.52,y:0.40,w:0.45,h:0.30,category:"ركن المشروبات"}
+  ];
+  const rows = [];
+  try {
+    for (let index = 0; index < regions.length; index++) {
+      const region = regions[index];
+      const sx = Math.round(width * region.x), sy = Math.round(height * region.y);
+      const sw = Math.round(width * region.w), sh = Math.round(height * region.h);
+      const canvas = document.createElement("canvas");
+      canvas.width = sw * 2;
+      canvas.height = sh * 2;
+      const context = canvas.getContext("2d", {willReadFrequently:true});
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = "high";
+      context.drawImage(bitmap, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+      status.textContent = "جارٍ قراءة " + region.category + " (" + (index + 1) + " من 4)...";
+      const result = await worker.recognize(canvas);
+      rows.push(...parseMenuOcrWords(result.data.words, region.category));
+    }
+  } finally {
+    bitmap.close();
   }
   return rows;
 }
@@ -1502,8 +1587,7 @@ $("startMenuImportButton").addEventListener("click", async () => {
         if (info.status === "recognizing text") status.textContent = "جارٍ قراءة الصورة: " + Math.round((info.progress || 0) * 100) + "%";
       }
     });
-    const result = await worker.recognize(file);
-    const rows = parseMenuOcrText(result.data.text);
+    const rows = await recognizeMenuQuadrants(worker, file, status);
     renderMenuImportRows(rows);
     review.hidden = false;
     status.textContent = rows.length
