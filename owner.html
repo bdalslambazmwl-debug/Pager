@@ -201,6 +201,17 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 <section id="dashboard" hidden>
 <h3>مطاعمي</h3>
 <select id="restaurantSelect"></select>
+<section class="restaurant" id="restaurantMenuQr" style="margin:14px 0">
+  <strong>رابط قائمة الطعام وQR</strong>
+  <p style="color:var(--muted);margin:8px 0">رابط مستقل لعرض قائمة المطعم فقط، ولا ينشئ طلبًا إلكترونيًا.</p>
+  <input id="restaurantMenuUrl" type="url" readonly aria-label="رابط قائمة الطعام">
+  <div class="actions">
+    <button id="copyRestaurantMenuUrl" type="button" class="green">نسخ الرابط</button>
+    <button id="downloadRestaurantMenuQr" type="button" class="secondary">تنزيل QR بصيغة PNG</button>
+  </div>
+  <div id="restaurantMenuQrCanvas" style="display:flex;justify-content:center;align-items:center;background:#fff;padding:14px;border-radius:14px;margin-top:12px;min-height:190px"></div>
+  <p id="restaurantMenuQrMessage" aria-live="polite" style="font-size:13px;color:var(--muted)"></p>
+</section>
 
 <div id="ownerManagementNotice" class="empty-state" hidden style="margin:16px 0">
   هذا المطعم تحت إدارة رنين. يمكنك متابعة التقارير وسجل الطلبات، أما إدارة الفروع والقائمة فتتم بواسطة فريق رنين.
@@ -314,6 +325,7 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
 <script>
 (() => {
 "use strict";
@@ -337,6 +349,60 @@ let historyBranchNames = new Map();
 let branches = [];
 let editingBranchId = null;
 let recoveryMode = false;
+
+function renderRestaurantMenuQr() {
+  const restaurant = restaurants.find(r => r.id === selectedRestaurant);
+  const input = $("restaurantMenuUrl");
+  const canvasBox = $("restaurantMenuQrCanvas");
+  const download = $("downloadRestaurantMenuQr");
+  if (!input || !canvasBox || !download) return;
+  canvasBox.replaceChildren();
+  if (!restaurant || !restaurant.slug) {
+    input.value = "";
+    download.disabled = true;
+    $("restaurantMenuQrMessage").textContent = "لا يوجد رابط slug لهذا المطعم.";
+    return;
+  }
+  const url = new URL("menu.html", window.location.href);
+  url.searchParams.set("slug", restaurant.slug);
+  url.searchParams.set("view", "1");
+  input.value = url.href;
+  download.disabled = true;
+  if (!window.QRCode || typeof window.QRCode.toCanvas !== "function") {
+    $("restaurantMenuQrMessage").textContent = "تعذر تحميل مولّد QR. حدّث الصفحة وحاول مجددًا.";
+    return;
+  }
+  const canvas = document.createElement("canvas");
+  window.QRCode.toCanvas(canvas, url.href, {width: 220, margin: 2, errorCorrectionLevel: "H"}, error => {
+    if (error) {
+      $("restaurantMenuQrMessage").textContent = "تعذر إنشاء QR: " + error.message;
+      return;
+    }
+    canvasBox.replaceChildren(canvas);
+    download.disabled = false;
+    $("restaurantMenuQrMessage").textContent = "امسح الرمز لعرض قائمة الطعام دون إرسال طلب.";
+  });
+}
+$("copyRestaurantMenuUrl").addEventListener("click", async () => {
+  const value = $("restaurantMenuUrl").value;
+  if (!value) return;
+  try {
+    await navigator.clipboard.writeText(value);
+    $("restaurantMenuQrMessage").textContent = "تم نسخ رابط قائمة الطعام.";
+  } catch {
+    $("restaurantMenuUrl").focus();
+    $("restaurantMenuUrl").select();
+    $("restaurantMenuQrMessage").textContent = "انسخ الرابط المحدد يدويًا.";
+  }
+});
+$("downloadRestaurantMenuQr").addEventListener("click", () => {
+  const canvas = $("restaurantMenuQrCanvas").querySelector("canvas");
+  if (!canvas) return;
+  const link = document.createElement("a");
+  link.download = "raneen-menu-qr.png";
+  link.href = canvas.toDataURL("image/png");
+  link.click();
+});
 
 async function loadBranches() {
   const container = $("branches");
@@ -517,6 +583,7 @@ async function loadDashboard() {
 
   selectedRestaurant = restaurants[0].id;
   $("restaurantSelect").value = selectedRestaurant;
+  renderRestaurantMenuQr();
   $("googleReviewUrl").value = restaurants[0].google_review_url || "";
   managementMode = restaurants[0].management_mode || "managed_by_raneen";
   const ownerCanManage = managementMode === "self_service";
@@ -1487,6 +1554,7 @@ $("saveGoogleReviewUrl").addEventListener("click", async () => {
 });
 $("restaurantSelect").addEventListener("change", async () => {
   selectedRestaurant = $("restaurantSelect").value;
+  renderRestaurantMenuQr();
   const currentRestaurant = restaurants.find(r => r.id === selectedRestaurant);
   $("googleReviewUrl").value = currentRestaurant?.google_review_url || "";
   resetItemForm();
