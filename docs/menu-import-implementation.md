@@ -1,5 +1,11 @@
 # Raneen Menu Import — implementation notes
 
+## Current prototype status
+
+The current feature-branch UI uses Tesseract.js with Arabic language data in the browser as a review prototype. It does not yet implement the private server-side intake/OCR architecture described below. The selected photo is processed locally in the browser and is not uploaded to Supabase Storage. OCR lines without a clearly parsed trailing price remain visible with a blank price and a manual-review warning; headings or unrelated lines may also appear as candidates. Treat every extracted value as untrusted and verify it against the photo.
+
+This prototype is not production-ready until it is tested with representative Arabic menu photos and the private server-side design is implemented and reviewed.
+
 Image-only scope: the owner selects a menu photo from a phone camera or gallery. PDF is out of scope.
 
 ## Owner flow
