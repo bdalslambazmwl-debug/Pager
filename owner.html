@@ -201,6 +201,17 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 <section id="dashboard" hidden>
 <h3>مطاعمي</h3>
 <select id="restaurantSelect"></select>
+<section class="restaurant" id="restaurantMenuQr" style="margin:14px 0">
+  <strong>رابط قائمة الطعام وQR</strong>
+  <p style="color:var(--muted);margin:8px 0">رابط مستقل لعرض قائمة المطعم فقط، ولا ينشئ طلبًا إلكترونيًا.</p>
+  <input id="restaurantMenuUrl" type="url" readonly aria-label="رابط قائمة الطعام">
+  <div class="actions">
+    <button id="copyRestaurantMenuUrl" type="button" class="green">نسخ الرابط</button>
+    <button id="downloadRestaurantMenuQr" type="button" class="secondary">تنزيل QR بصيغة PNG</button>
+  </div>
+  <div id="restaurantMenuQrCanvas" style="display:flex;justify-content:center;align-items:center;background:#fff;padding:14px;border-radius:14px;margin-top:12px;min-height:190px"></div>
+  <p id="restaurantMenuQrMessage" aria-live="polite" style="font-size:13px;color:var(--muted)"></p>
+</section>
 
 <div id="ownerManagementNotice" class="empty-state" hidden style="margin:16px 0">
   هذا المطعم تحت إدارة رنين. يمكنك متابعة التقارير وسجل الطلبات، أما إدارة الفروع والقائمة فتتم بواسطة فريق رنين.
@@ -232,6 +243,22 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 
 <h3>رابط تقييم المطعم على Google</h3>
 <section class="restaurant"><label for="googleReviewUrl">رابط صفحة التقييم الخاصة بمطعمك</label><input id="googleReviewUrl" type="url" inputmode="url" placeholder="https://..."><button id="saveGoogleReviewUrl" type="button" class="green">حفظ رابط التقييم</button></section>
+
+
+<hr>
+
+<h3>استيراد أصناف من صورة المنيو</h3>
+<section class="restaurant" id="menuImageImport">
+  <p style="color:#697386;font-size:13px;margin-top:0">اختر صورة واضحة للمنيو من جوالك. ستتم قراءة النص في المتصفح، ثم تراجع الأصناف والأسعار وتعدلها قبل نقل كل صنف إلى نموذج الإضافة.</p>
+  <label for="menuImportImage">صورة المنيو (JPG أو PNG أو WebP)</label>
+  <input id="menuImportImage" type="file" accept="image/jpeg,image/png,image/webp">
+  <button id="startMenuImportButton" type="button" class="green">قراءة الصورة</button>
+  <p id="menuImportStatus" aria-live="polite" style="font-size:13px;color:#697386"></p>
+  <div id="menuImportReview" hidden>
+    <p style="font-size:13px;color:#697386">راجع كل اسم وسعر وقسم. القراءة الآلية قد تخطئ؛ السعر غير الواضح اتركه فارغًا ولا تعتمد عليه.</p>
+    <div id="menuImportRows"></div>
+  </div>
+</section>
 
 <hr>
 
@@ -312,8 +339,10 @@ hr{border:0;height:1px;background:linear-gradient(90deg,transparent,#e8e5df,tran
 </section>
 </main>
 
+<script src="vendor/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
 <script>
 (() => {
 "use strict";
@@ -337,6 +366,67 @@ let historyBranchNames = new Map();
 let branches = [];
 let editingBranchId = null;
 let recoveryMode = false;
+
+function renderRestaurantMenuQr() {
+  const restaurant = restaurants.find(r => r.id === selectedRestaurant);
+  const input = $("restaurantMenuUrl");
+  const canvasBox = $("restaurantMenuQrCanvas");
+  const download = $("downloadRestaurantMenuQr");
+  if (!input || !canvasBox || !download) return;
+  canvasBox.replaceChildren();
+  if (!restaurant || !restaurant.slug) {
+    input.value = "";
+    download.disabled = true;
+    $("restaurantMenuQrMessage").textContent = "لا يوجد رابط slug لهذا المطعم.";
+    return;
+  }
+  const url = new URL("menu.html", window.location.href);
+  url.searchParams.set("slug", restaurant.slug);
+  url.searchParams.set("view", "1");
+  input.value = url.href;
+  download.disabled = true;
+  if (typeof window.QRCode !== "function") {
+    $("restaurantMenuQrMessage").textContent = "تعذر تحميل مولّد QR المحلي. حدّث الصفحة وحاول مجددًا.";
+    return;
+  }
+  try {
+    new window.QRCode(canvasBox, {
+      text: url.href,
+      width: 220,
+      height: 220,
+      colorDark: "#24130f",
+      colorLight: "#ffffff",
+      correctLevel: window.QRCode.CorrectLevel.H
+    });
+    const canvas = canvasBox.querySelector("canvas");
+    if (!canvas) throw new Error("Canvas QR unavailable");
+    download.disabled = false;
+    $("restaurantMenuQrMessage").textContent = "امسح الرمز لعرض قائمة الطعام دون إرسال طلب.";
+  } catch (error) {
+    canvasBox.replaceChildren();
+    $("restaurantMenuQrMessage").textContent = "تعذر إنشاء QR محليًا. يمكنك نسخ رابط القائمة مؤقتًا.";
+  }
+}
+$("copyRestaurantMenuUrl").addEventListener("click", async () => {
+  const value = $("restaurantMenuUrl").value;
+  if (!value) return;
+  try {
+    await navigator.clipboard.writeText(value);
+    $("restaurantMenuQrMessage").textContent = "تم نسخ رابط قائمة الطعام.";
+  } catch {
+    $("restaurantMenuUrl").focus();
+    $("restaurantMenuUrl").select();
+    $("restaurantMenuQrMessage").textContent = "انسخ الرابط المحدد يدويًا.";
+  }
+});
+$("downloadRestaurantMenuQr").addEventListener("click", () => {
+  const canvas = $("restaurantMenuQrCanvas").querySelector("canvas");
+  if (!canvas) return;
+  const link = document.createElement("a");
+  link.download = "raneen-menu-qr.png";
+  link.href = canvas.toDataURL("image/png");
+  link.click();
+});
 
 async function loadBranches() {
   const container = $("branches");
@@ -517,6 +607,7 @@ async function loadDashboard() {
 
   selectedRestaurant = restaurants[0].id;
   $("restaurantSelect").value = selectedRestaurant;
+  renderRestaurantMenuQr();
   $("googleReviewUrl").value = restaurants[0].google_review_url || "";
   managementMode = restaurants[0].management_mode || "managed_by_raneen";
   const ownerCanManage = managementMode === "self_service";
@@ -1253,6 +1344,245 @@ async function toggleItem(item) {
   await loadMenu();
 }
 
+
+async function hasAllowedMenuImageSignature(file) {
+  const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const startsWith = signature => signature.every((byte, index) => bytes[index] === byte);
+  if (file.type === "image/jpeg") return startsWith([0xFF, 0xD8, 0xFF]);
+  if (file.type === "image/png") return startsWith([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+  if (file.type === "image/webp") {
+    return bytes.length >= 12 &&
+      String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" &&
+      String.fromCharCode(...bytes.slice(8, 12)) === "WEBP";
+  }
+  return false;
+}
+
+function normalizeMenuDigits(value) {
+  return String(value || "").replace(/[٠-٩۰-۹]/g, digit => {
+    const arabic = "٠١٢٣٤٥٦٧٨٩", persian = "۰۱۲۳۴۵۶۷۸۹";
+    const a = arabic.indexOf(digit);
+    return String(a >= 0 ? a : persian.indexOf(digit));
+  }).replace(/٬/g, "").replace(/٫/g, ".");
+}
+
+function parseMenuOcrWords(words, categoryName) {
+  const usable = (words || []).filter(word => word && word.text && word.bbox &&
+    Number(word.confidence ?? 0) >= 15);
+  const sorted = usable.map(word => ({
+    text: String(word.text).trim(),
+    x: (word.bbox.x0 + word.bbox.x1) / 2,
+    y: (word.bbox.y0 + word.bbox.y1) / 2,
+    h: Math.max(1, word.bbox.y1 - word.bbox.y0)
+  })).filter(word => word.text).sort((a, b) => a.y - b.y);
+  const lines = [];
+  for (const word of sorted) {
+    let line = lines.find(candidate => Math.abs(candidate.y - word.y) <= Math.max(22, word.h * 0.7));
+    if (!line) { line = {y:word.y, words:[]}; lines.push(line); }
+    line.words.push(word);
+    line.y = line.words.reduce((sum, item) => sum + item.y, 0) / line.words.length;
+  }
+  const rows = [];
+  for (const line of lines) {
+    const visualWords = line.words.sort((a, b) => b.x - a.x);
+    const raw = visualWords.map(word => word.text).join(" ").trim();
+    const normalized = normalizeMenuDigits(raw);
+    const priceMatch = normalized.match(/(?:^|\s)(\d{1,4}(?:[.,]\d{1,2})?)(?=\s|$)/);
+    const price = priceMatch ? Number(priceMatch[1].replace(",", ".")) : null;
+    const name = visualWords
+      .filter(word => !/\d/.test(normalizeMenuDigits(word.text)) &&
+        !/^(ر.?س|ريال|﷼|السعر)$/i.test(word.text))
+      .map(word => word.text.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ""))
+      .join(" ").replace(/[|:،,؛]+/g, " ").trim();
+    // OCR sometimes reads a decorative title as a menu row; never offer it as an item.
+    if (!name || name.length < 3 || /^ركن\s/.test(name)) continue;
+    rows.push({
+      name,
+      price:price !== null && Number.isFinite(price) && price >= 0 ? String(price) : "",
+      category:categoryName,
+      description:"",
+      raw,
+      needsPrice:price === null
+    });
+  }
+  return rows;
+}
+
+async function recognizeMenuQuadrants(worker, file, status) {
+  const bitmap = await createImageBitmap(file);
+  const width = bitmap.width, height = bitmap.height;
+  // Crop only the item rows; avoid decorative section banners and footer.
+  const regions = [
+    {x:0.035,y:0.18,w:0.445,h:0.29,category:"ركن الفتة"},
+    {x:0.515,y:0.18,w:0.455,h:0.29,category:"ركن المشويات"},
+    {x:0.035,y:0.58,w:0.445,h:0.27,category:"ركن الطواجن"},
+    {x:0.515,y:0.58,w:0.455,h:0.27,category:"ركن المشروبات"}
+  ];
+  const rows = [];
+  try {
+    for (let index = 0; index < regions.length; index++) {
+      const region = regions[index];
+      const sx = Math.round(width * region.x), sy = Math.round(height * region.y);
+      const sw = Math.round(width * region.w), sh = Math.round(height * region.h);
+      const canvas = document.createElement("canvas");
+      canvas.width = sw * 2;
+      canvas.height = sh * 2;
+      const context = canvas.getContext("2d", {willReadFrequently:true});
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = "high";
+      context.drawImage(bitmap, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+      status.textContent = "جارٍ قراءة " + region.category + " (" + (index + 1) + " من 4)...";
+      const result = await worker.recognize(canvas);
+      rows.push(...parseMenuOcrWords(result.data.words, region.category));
+    }
+  } finally {
+    bitmap.close();
+  }
+  return rows;
+}
+
+function renderMenuImportRows(rows) {
+  const host = $("menuImportRows");
+  host.replaceChildren();
+  if (!rows.length) {
+    host.textContent = "لم أتمكن من تمييز أصناف بأسعار من الصورة. جرّب صورة أوضح أو أضف الأصناف يدويًا.";
+    return;
+  }
+  rows.forEach((row, index) => {
+    const card = document.createElement("article");
+    card.className = "category";
+    card.style.marginBottom = "12px";
+    const heading = document.createElement("strong");
+    heading.textContent = "الصنف " + (index + 1);
+    const nameLabel = document.createElement("label");
+    nameLabel.textContent = "اسم الصنف";
+    const name = document.createElement("input");
+    name.value = row.name;
+    name.autocomplete = "off";
+    const priceLabel = document.createElement("label");
+    priceLabel.textContent = "السعر (راجع الرقم)";
+    const price = document.createElement("input");
+    price.type = "number";
+    price.min = "0";
+    price.step = "0.01";
+    price.value = row.price;
+    const categoryLabel = document.createElement("label");
+    categoryLabel.textContent = "القسم (اكتب اسم قسم موجود)";
+    const category = document.createElement("input");
+    category.value = row.category;
+    category.placeholder = "مثال: المشروبات";
+    const descriptionLabel = document.createElement("label");
+    descriptionLabel.textContent = "الوصف (اختياري)";
+    const description = document.createElement("textarea");
+    description.value = row.description;
+    const warning = document.createElement("p");
+    warning.style.cssText = "font-size:12px;color:#b45309";
+    warning.textContent = row.needsPrice
+      ? "لم يتم التعرف على سعر واضح؛ أدخل السعر الصحيح يدويًا قبل الحفظ."
+      : "راجع السعر المستخرج وتأكد أنه يطابق الصورة.";
+    const raw = document.createElement("p");
+    raw.style.cssText = "font-size:11px;color:#8a6b3e;overflow-wrap:anywhere";
+    raw.textContent = "النص المقروء: " + row.raw;
+    const rowActions = document.createElement("div");
+    rowActions.style.cssText = "display:flex;gap:8px;flex-wrap:wrap";
+    const discard = document.createElement("button");
+    discard.type = "button";
+    discard.className = "secondary";
+    discard.textContent = "استبعاد هذا السطر";
+    discard.addEventListener("click", () => {
+      card.remove();
+      const remaining = host.querySelectorAll("article.category").length;
+      $("menuImportStatus").textContent = "تم استبعاد السطر. الأصناف المتبقية للمراجعة: " + remaining;
+    });
+    const use = document.createElement("button");
+    use.type = "button";
+    use.className = "green";
+    use.textContent = "مراجعة ونقل إلى نموذج الصنف";
+    use.addEventListener("click", () => {
+      const cleanName = name.value.trim();
+      const cleanPrice = Number(price.value);
+      const categoryName = category.value.trim();
+      if (!cleanName || !price.value || !Number.isFinite(cleanPrice) || cleanPrice < 0 || !categoryName) {
+        $("menuImportStatus").textContent = "أكمل اسم الصنف والسعر والقسم بعد مراجعتها.";
+        return;
+      }
+      const match = categories.find(c => c.is_active && c.name.trim() === categoryName);
+      if (!match) {
+        $("menuImportStatus").textContent = "القسم «" + categoryName + "» غير موجود. أضفه أولًا من قسم أقسام القائمة، ثم ارجع لهذا الصنف.";
+        return;
+      }
+      resetItemForm();
+      $("itemName").value = cleanName;
+      $("itemPrice").value = cleanPrice;
+      $("itemDescription").value = description.value.trim();
+      $("itemCategory").value = match.id;
+      $("itemForm").scrollIntoView({behavior:"smooth",block:"center"});
+      $("menuImportStatus").textContent = "تم نقل بيانات الصنف إلى النموذج. اضغط «إضافة الصنف» بعد التأكد لحفظه.";
+    });
+    rowActions.append(discard, use);
+    card.append(heading,nameLabel,name,priceLabel,price,warning,categoryLabel,category,descriptionLabel,description,raw,rowActions);
+    host.appendChild(card);
+  });
+}
+
+$("startMenuImportButton").addEventListener("click", async () => {
+  const file = $("menuImportImage").files?.[0];
+  const status = $("menuImportStatus");
+  const review = $("menuImportReview");
+  review.hidden = true;
+  if (!file) { status.textContent = "اختر صورة المنيو أولًا."; return; }
+  if (!["image/jpeg","image/png","image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+    status.textContent = "اختر JPG أو PNG أو WebP بحجم لا يتجاوز 5 ميجابايت.";
+    return;
+  }
+  try {
+    if (!(await hasAllowedMenuImageSignature(file))) {
+      status.textContent = "محتوى الملف لا يطابق نوع الصورة المسموح. اختر صورة JPG أو PNG أو WebP أصلية.";
+      return;
+    }
+  } catch {
+    status.textContent = "تعذر التحقق من نوع الصورة. اختر ملف صورة صالحًا.";
+    return;
+  }
+  if (!window.Tesseract) { status.textContent = "تعذر تحميل قارئ الصور. تحقق من الإنترنت وحدّث الصفحة."; return; }
+  let decodedImage;
+  try {
+    decodedImage = await createImageBitmap(file);
+    if (decodedImage.width > 12000 || decodedImage.height > 12000 ||
+        decodedImage.width * decodedImage.height > 40000000) {
+      status.textContent = "أبعاد الصورة كبيرة جدًا. اختر صورة أصغر أو التقطها بدقة أقل.";
+      decodedImage.close();
+      return;
+    }
+    decodedImage.close();
+  } catch {
+    status.textContent = "تعذر فتح الصورة. اختر ملف صورة صالحًا من JPG أو PNG أو WebP.";
+    return;
+  }
+  const button = $("startMenuImportButton");
+  button.disabled = true;
+  status.textContent = "جارٍ تجهيز قارئ العربية لأول مرة...";
+  let worker;
+  try {
+    worker = await window.Tesseract.createWorker("ara", 1, {
+      logger: info => {
+        if (info.status === "recognizing text") status.textContent = "جارٍ قراءة الصورة: " + Math.round((info.progress || 0) * 100) + "%";
+      }
+    });
+    const rows = await recognizeMenuQuadrants(worker, file, status);
+    renderMenuImportRows(rows);
+    review.hidden = false;
+    status.textContent = rows.length
+      ? "تم استخراج " + rows.length + " سطرًا مرشحًا. راجع الأسماء والأسعار يدويًا قبل نقلها."
+      : "انتهت القراءة، لكن لم يتم التعرف على أصناف بأسعار واضحة.";
+  } catch (error) {
+    status.textContent = "تعذرت قراءة الصورة: " + (error?.message || "خطأ غير معروف");
+  } finally {
+    if (worker) await worker.terminate();
+    button.disabled = false;
+  }
+});
+
 async function loadCustomerPosts() {
   const list = $("customerPostsList");
   if (!selectedRestaurant) { list.textContent = "اختر المطعم لعرض بوستاته."; return; }
@@ -1487,6 +1817,7 @@ $("saveGoogleReviewUrl").addEventListener("click", async () => {
 });
 $("restaurantSelect").addEventListener("change", async () => {
   selectedRestaurant = $("restaurantSelect").value;
+  renderRestaurantMenuQr();
   const currentRestaurant = restaurants.find(r => r.id === selectedRestaurant);
   $("googleReviewUrl").value = currentRestaurant?.google_review_url || "";
   resetItemForm();
