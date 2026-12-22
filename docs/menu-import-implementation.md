@@ -1,34 +1,33 @@
 # Raneen Menu Import — implementation notes
 
-This feature must remain additive and isolated from the live ordering flow.
+Image-only scope: the owner selects a menu photo from a phone camera or gallery. PDF is out of scope.
 
-## Required user flow
-- Accept one menu photo, a price-board photo, or a PDF.
-- Create an import draft tied to the authenticated restaurant owner.
-- Extract text into a structured candidate list; OCR output is untrusted input.
-- Show every candidate row for review: category, item name, description, price, and review status.
-- Mark uncertain/missing values for correction; never guess prices.
-- Only an explicit owner confirmation may create menu categories/items.
-- Preserve existing menu items. No automatic replacement or destructive cleanup.
+## Owner flow
+1. Select one JPG, PNG, or WebP photo.
+2. Validate the actual image type, size, and dimensions.
+3. Extract candidate text using an Arabic-capable OCR service.
+4. Show editable rows: category, item name, description, price, and review warnings.
+5. Require the owner to review and explicitly confirm before creating menu rows.
 
-## Proposed architecture (pending schema audit)
-1. Private Storage bucket for source files with strict size/MIME limits and owner-folder authorization.
-2. Edge Function verifies the caller and restaurant ownership, reads the private object, invokes the selected OCR provider using server-side secrets, and returns normalized draft JSON.
-3. Draft rows remain isolated from public menu tables until owner confirmation.
-4. A separate authenticated commit RPC validates ownership, required fields, numeric non-negative prices, and category mapping, then inserts only confirmed rows in one transaction.
-5. Add cleanup/expiry for abandoned source files and drafts.
+Never infer an unclear price. Keep it blank and flag it for correction. OCR output is untrusted input.
 
-## Security and correctness gates
-- Never expose OCR provider credentials in browser code or config.js.
-- Do not trust client-supplied restaurant IDs without an ownership check.
-- Validate actual file type, size, page count, and image dimensions server-side.
-- Treat OCR text as untrusted; escape it in the UI and validate all numeric values.
-- Do not create or overwrite categories/items during OCR.
-- Keep the existing customer ordering and cashier-only behavior unchanged.
-- No production migration, storage bucket, function deployment, or Vercel deployment is authorized by this feature branch.
+## Safe architecture
+- Do not upload source photos to the existing public menu-images or raneen-posts buckets. Both are public.
+- Design a separate private, short-lived image intake path with authenticated owner authorization and a strict image-only allowlist.
+- Keep OCR credentials server-side. The browser must never contain provider secrets.
+- Keep extracted rows in an isolated draft; do not write to menu_categories or menu_items during extraction.
+- On explicit confirmation, re-check user, restaurant, and management-mode permissions, validate every row, and insert confirmed rows transactionally and idempotently.
+- Imports are additive. Never replace or delete existing categories/items automatically.
 
-## Current blocker
-The repository migrations do not fully define the current production menu schema/RLS/Storage setup. The read-only audit query in `docs/audit-menu-import-schema.sql` must be run against the target Supabase project before writing a migration or Edge Function. This avoids guessing column names, policies, and RPC contracts.
+## Verified schema mapping
+- Category: restaurant_id, name, sort_order, is_active.
+- Item: restaurant_id, category_id, name, description, price, image_url, is_available, sort_order.
 
-## OCR provider decision
-Choose the provider only after confirming current pricing, regional availability, supported PDF/image formats, retention terms, and Arabic text accuracy. Keep provider-specific code behind a server-side adapter so it can be changed without changing the owner review UI.
+Use the actual existing category/item schema and current application conventions. Do not guess omitted defaults or write policies.
+
+## Release and safety gates
+- OCR failures must not write to public menu tables.
+- Escape OCR text in the review UI and validate prices as finite, non-negative numeric values.
+- Mark duplicate-looking rows for review; do not silently deduplicate.
+- Preserve customer ordering, menu QR view-only mode, cashier-only mode, cashier screens, and reports.
+- No Supabase migration, Storage change, Edge Function deployment, Vercel deployment, merge, or production release is authorized by this feature branch.
