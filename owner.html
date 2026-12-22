@@ -1347,14 +1347,14 @@ function normalizeMenuDigits(value) {
 }
 
 function parseMenuOcrText(text) {
-  const lines = String(text || "").split(/\\r?\\n/).map(line => line.replace(/[•●▪]/g, " ").trim()).filter(Boolean);
+  const lines = String(text || "").split(/\r?\n/).map(line => line.replace(/[•●▪]/g, " ").trim()).filter(Boolean);
   const rows = [];
   for (const raw of lines) {
-    const line = normalizeMenuDigits(raw).replace(/\\s+/g, " ").trim();
-    const priceMatch = line.match(/(?:^|\\s)(\\d{1,5}(?:\\.\\d{1,2})?)\\s*(?:ر\\.س|ر\\.س\\.|ريال|ر.?س)?\\s*$/i);
+    const line = normalizeMenuDigits(raw).replace(/\s+/g, " ").trim();
+    const priceMatch = line.match(/(?:^|\s)(\d{1,5}(?:\.\d{1,2})?)\s*(?:ر\.س|ر\.س\.|ريال|ر.?س)?\s*$/i);
     const price = priceMatch ? Number(priceMatch[1]) : null;
     const name = (priceMatch ? line.slice(0, priceMatch.index) : line)
-      .replace(/[\\-–—:|]+\\s*$/, "").trim();
+      .replace(/[\-–—:|]+\s*$/, "").trim();
     if (!name) continue;
     rows.push({name, price:price !== null && Number.isFinite(price) && price >= 0 ? String(price) : "", category:"", description:"", raw, needsPrice:price === null});
   }
